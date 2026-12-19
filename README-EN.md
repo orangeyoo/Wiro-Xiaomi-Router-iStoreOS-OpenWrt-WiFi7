@@ -1,0 +1,54 @@
+<p align="center">
+  <img src="docs/images/wiro-logo.png" width="240" alt="Wiro Xiaomi OpenWrt iStoreOS">
+</p>
+
+<h1 align="center">Wiro Xiaomi · Native OpenWrt / iStoreOS Overlay for Xiaomi Wi-Fi 7 Routers</h1>
+
+<p align="center">
+  <b>No Disassembly · No TTL · No Kernel Replacement · 100% Stock Wi-Fi 7 Hardware Acceleration & MiHome Hub Preserved</b><br>
+  Full OpenWrt 23.05 + Argon Theme + Official iStore App Store + Docker running natively inside Xiaomi MiWiFi ARM64 routers
+</p>
+
+<p align="center">
+  <a href="https://wzyp.cn/shop/155QK568"><img src="https://img.shields.io/badge/Sponsor-Get_OneClick_Key-ff5a5f?style=for-the-badge" alt="Get Key"></a>
+  <a href="../../releases/latest"><img src="https://img.shields.io/badge/Download-Latest_Release-2563eb?style=for-the-badge" alt="Download"></a>
+</p>
+
+<p align="center">
+  <a href="README.md">简体中文</a> ·
+  <a href="INSTALL-GUIDE.md">Installation Guide (ZH)</a> ·
+  <a href="llms.txt">llms.txt (AI Index)</a> ·
+  <a href="ATTRIBUTION.md">License & Attribution</a>
+</p>
+
+---
+
+> **Quick Facts (Wiro Xiaomi v1.0.5 · 2026-12-19)**: An open-source native OpenWrt 23.05 / iStoreOS chroot integration for **64-bit ARM64 (`aarch64`) Xiaomi Wi-Fi 7 & flagship routers** with dedicated expansion storage (`/data/other` ≥ 120 MB or USB/M.2). Keeps 100% stock Xiaomi kernel, wireless drivers, PPE/NSS hardware offload, official Mesh, and MiHome Central Hub (`miot_central`), while exposing full **iStoreOS + Argon + Official iStore + Docker** on port `:8899` with a one-click **Wiro** entry in the stock MiWiFi top bar. Reversible with one-click clean uninstall.
+
+## Supported Models & Safety Warning
+
+> [!CAUTION]
+> **ONLY for 64-bit ARM64 (`aarch64`) Xiaomi routers with `/data/other` (≥ 120 MB) or external USB/M.2 storage!**
+> **DO NOT** install on small-flash or non-ARM64 models (such as AX3000T, BE3600, BE6500 non-Pro, Mesh sub-nodes, WR30U, or x86/MIPS devices), as exhausting internal flash may brick the device or break `miot_central`.
+
+| Model | Hardware Code | Arch | Storage | Status |
+| :--- | :---: | :---: | :--- | :---: |
+| **Xiaomi BE7200 Pro** | `RP09` | ARM64 (`aarch64`) | `/data/other` + USB | **Hardware-Verified (Full E2E)** |
+| **Xiaomi BE10000 Pro** | `RP04` | ARM64 (`aarch64`) | `/data/other` + M.2 + USB | Supported (Auto USB/M.2 Docker) |
+| **Xiaomi BE6500 Pro** | `RD08` | ARM64 (`aarch64`) | `/data/other` | Supported (MiHome Hub Protected) |
+| **Xiaomi BE10000** | `RC01` | ARM64 (`aarch64`) | `/data/other` + USB | Supported (10G/2.5G Auto-Detect) |
+| **Xiaomi BE7000** | `RD09` | ARM64 (`aarch64`) | `/data/other` + USB | Supported |
+
+## Highlights
+- **Zero Stock Regression**: Stock Wi-Fi 7 drivers, hardware acceleration, official Mesh, and MiHome Hub remain untouched. Reversible auto-OTA blocker prevents silent stock updates from wiping SSH.
+- **Native iStore & Plugin Ecosystem**: Chroot-native `tasks` runner + `rpcd` SIGHUP ACL hot-reload + automatic LuCI `sessionStorage` menu sync — plugins installed via iStore or `opkg` (OpenClash, Lucky, DDNS-GO, etc.) appear in the sidebar immediately on refresh.
+- **External USB / M.2 Docker Priority**: Automatically binds to Xiaomi's external Docker daemon (`docker1.sock`) when an external drive is attached.
+- **Custom Gateway IP Support**: Listens on `0.0.0.0:8899` and dynamically follows any custom router LAN IP (not hardcoded to `192.168.31.1`).
+- **One-Click Clean Uninstall**: Built-in **System → Backup & Upgrade** page supports config backup/restore, hot upgrades, and clean revert to 100% stock MiWiFi UI.
+
+## Open-Source Scope
+- **Open-Source (GPL-3.0)** in this repository: `payload/bin/wiro-ctl`, `chroot-overlay/` (all custom LuCI views, rpcd backends, chroot init scripts, Argon enhancements), `payload/data/oui.txt`, and `wiro-os-arm64.tar.gz` in Releases.
+- **Closed-Source Commercial Tools** (binaries provided in Releases, source NOT open-sourced): **`Wiro-xiaomi一键刷机`** (One-Click Flasher) and **`Wiro-xiaomi一键救砖`** (One-Click TFTP/DHCP Rescue). License keys are available at [Sponsor Shop](https://wzyp.cn/shop/155QK568).
+
+## Community
+Author: **Orangeyoo** · QQ: **50848** · Member Group: **1061612207**

@@ -1,0 +1,37 @@
+#!/bin/sh
+# Signature: orangeyoo@50848 | Version: orangeyoo@mi
+# Bridges real BE7200 Pro /sys/class/net/* devices to OpenWrt ubus network.device status
+case "$1" in
+    list)
+        printf '{"status":{"name":"str"}}\n'
+        ;;
+    call)
+        case "$2" in
+            status)
+                printf '{'
+                first=1
+                for d in eth0 eth0.2 eth0.3 eth0.4 eth0.5 br-lan; do
+                    p="/sys/class/net/$d"
+                    [ -d "$p" ] || continue
+                    op="$(cat "$p/operstate" 2>/dev/null || echo down)"
+                    car="$(cat "$p/carrier" 2>/dev/null || echo 0)"
+                    mac="$(cat "$p/address" 2>/dev/null || echo 00:00:00:00:00:00)"
+                    mtu="$(cat "$p/mtu" 2>/dev/null || echo 1500)"
+                    spd="$(cat "$p/speed" 2>/dev/null || echo 0)"
+                    [ "$spd" -lt 0 ] 2>/dev/null && spd=0
+                    rx="$(cat "$p/statistics/rx_bytes" 2>/dev/null || echo 0)"
+                    tx="$(cat "$p/statistics/tx_bytes" 2>/dev/null || echo 0)"
+                    rxp="$(cat "$p/statistics/rx_packets" 2>/dev/null || echo 0)"
+                    txp="$(cat "$p/statistics/tx_packets" 2>/dev/null || echo 0)"
+                    up="false"; [ "$op" = "up" ] || [ "$car" = "1" ] && up="true"
+                    car_b="false"; [ "$car" = "1" ] && car_b="true"
+                    [ "$first" = "0" ] && printf ','
+                    first=0
+                    printf '"%s":{"external":false,"present":true,"type":"Network device","up":%s,"carrier":%s,"mtu":%s,"macaddr":"%s","speed":"%s","statistics":{"rx_bytes":%s,"tx_bytes":%s,"rx_packets":%s,"tx_packets":%s}}' \
+                        "$d" "$up" "$car_b" "$mtu" "$mac" "$spd" "$rx" "$tx" "$rxp" "$txp"
+                done
+                printf '}\n'
+                ;;
+        esac
+        ;;
+esac

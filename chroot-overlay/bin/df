@@ -1,0 +1,20 @@
+#!/bin/sh
+# Signature: orangeyoo@50848 | Version: orangeyoo@mi
+# Chroot-safe df wrapper: falls back to nixio.fs.statvfs when busybox df cannot match "/" in /proc/mounts
+out="$(/bin/busybox df "$@" 2>/dev/null)"
+rc=$?
+if [ "$rc" = "0" ] && [ "$(printf '%s\n' "$out" | wc -l)" -ge 2 ]; then
+    printf '%s\n' "$out"
+    exit 0
+fi
+exec /usr/bin/lua -e '
+local nx = require("nixio")
+local s = nx.fs.statvfs("/")
+local bs = tonumber(s.frsize or s.bsize or 4096)
+local tot = math.floor((bs * tonumber(s.blocks or 0)) / 1024)
+local av  = math.floor((bs * tonumber(s.bavail or s.bfree or 0)) / 1024)
+local us  = math.max(0, tot - av)
+local pct = tot > 0 and math.floor((us * 100) / tot) or 0
+print("Filesystem           1024-blocks      Used Available Capacity Mounted on")
+print(string.format("/dev/mapper/other_enc %10d %9d %9d %7d%% /", tot, us, av, pct))
+'

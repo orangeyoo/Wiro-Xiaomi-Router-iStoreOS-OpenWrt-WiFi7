@@ -1,0 +1,173 @@
+<p align="center">
+  <img src="docs/images/wiro-logo.png" width="260" alt="Wiro Xiaomi 小米路由器 iStoreOS">
+</p>
+
+<h1 align="center">Wiro Xiaomi · 小米路由器原生融合 iStoreOS / OpenWrt</h1>
+
+<p align="center">
+  <b>不刷底包 · 不拆机 · 不接 TTL · 100% 保留小米原厂 Wi-Fi 7 硬件加速与米家智能中枢</b><br>
+  在小米官方系统内直接融合完整 OpenWrt 23.05 + Argon 主题 + 官方 iStore 应用商店 + Docker，支持一键纯净卸载还原
+</p>
+
+<p align="center">
+  <a href="https://wzyp.cn/shop/155QK568"><img src="https://img.shields.io/badge/赞助会员-获取一键刷机密钥-ff5a5f?style=for-the-badge" alt="赞助会员获取刷机密钥"></a>
+  <a href="../../releases/latest"><img src="https://img.shields.io/badge/下载最新版本-一键刷机_%2F_救砖_%2F_开源底包-2563eb?style=for-the-badge" alt="下载最新版本"></a>
+</p>
+
+<p align="center">
+  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/orangeyoo/Wiro-Xiaomi-Router-iStoreOS-OpenWrt-WiFi7?label=最新版&color=2563eb" alt="最新版"></a>
+  <a href="../../releases"><img src="https://img.shields.io/github/downloads/orangeyoo/Wiro-Xiaomi-Router-iStoreOS-OpenWrt-WiFi7/total?label=下载量&color=0ea5e9" alt="下载量"></a>
+  <a href="#会员群"><img src="https://img.shields.io/badge/会员群-1061612207-10b981" alt="会员群"></a>
+  <img src="https://img.shields.io/badge/架构-ARM64_(aarch64)-6366f1" alt="ARM64">
+  <img src="https://img.shields.io/badge/系统底座-OpenWrt_23.05_%2B_iStoreOS-0284c7" alt="iStoreOS">
+  <img src="https://img.shields.io/badge/原厂驱动-Wi--Fi_7_%2B_米家中枢保留-16a34a" alt="保留原厂驱动">
+  <a href="ATTRIBUTION.md"><img src="https://img.shields.io/badge/协议-GPL--3.0_(工具闭源)-f59e0b" alt="许可证"></a>
+</p>
+
+<p align="center">
+  <a href="#支持机型与安全警告">支持机型</a> ·
+  <a href="#核心特性">核心特性</a> ·
+  <a href="#两种安装方式">安装方式</a> ·
+  <a href="INSTALL-GUIDE.md">详细教程</a> ·
+  <a href="#常见问题">常见问题</a> ·
+  <a href="../../releases/latest">下载</a> ·
+  <a href="#开源范围说明">开源说明</a> ·
+  <a href="#会员群">会员群</a> ·
+  <a href="README-EN.md">English</a>
+</p>
+
+---
+
+> **30 秒参数速览（Wiro Xiaomi · 最新版 v1.0.5 · 2026-12-19）**：面向**小米 64 位 ARM64（aarch64）大闪存 Wi-Fi 7 / 旗舰路由器**的原生融合 **iStoreOS / OpenWrt 23.05** 扩展系统。无需拆机、无需接 TTL、无需解锁 Bootloader、**不替换小米官方内核与无线驱动**，100% 保留小米原厂 **PPE/NSS 硬件加速、Wi-Fi 7 MLO、米家智能中枢网关（`miot_central`）与原厂 Mesh**；同时在 `:8899` 端口运行完整独立的 **OpenWrt 23.05 + Argon 主题 + 官方 iStore 应用商店 + Docker（自动优先外接 USB/M.2 硬盘）**，并在小米原厂后台顶栏无痕嵌入渐变 **「Wiro」** 快捷入口。支持 **802.11k/v 无线漫游开关、40,000+ 离线终端品牌识别、闪存健康度监测、自动屏蔽小米后台静默 OTA 升级、配置备份还原与一键纯净卸载**。普通用户可使用配套闭源收费工具 **Wiro-xiaomi一键刷机** 3 分钟全自动完成（含软固化）；极客玩家可直接基于本仓库开源代码与 `wiro-os-arm64.tar.gz` 手动部署。
+
+---
+
+## 支持机型与安全警告
+
+> [!CAUTION]
+> **重要提醒：本项目仅限下表所列的 64 位 ARM64（`aarch64`）大闪存机型使用！**
+> - **不支持**任何 32 位 ARM、MIPS、x86 设备。
+> - **严禁**在无独立扩展分区（`/data/other` < 120MB）且无 USB 外接存储的小闪存机型上强行安装（例如 **AX3000T、BE3600、BE6500 非 Pro、全屋路由子母机、WR30U、AX6000** 等），强行安装可能导致系统存储爆满、米家中枢异常甚至设备变砖！
+> - 为保护米家智能中枢容器（`miot_central`），Wiro 强制校验目标分区剩余空间（全新安装需 ≥ 85MB，覆盖升级需 ≥ 60MB，预留至少 25MB 安全余量）。
+
+### 目前支持的 64 位 ARM64 机型列表
+
+| 机型名称 | 硬件代号 | 芯片架构 | 存储与扩展 | 适配状态 | 备注 |
+| :--- | :---: | :---: | :--- | :---: | :--- |
+| **小米路由器 BE7200 Pro** | `RP09` | ARM64 (64位) | `/data/other` 独立分区 + USB | **真机全流程实测通过** | 已实测一键刷机、软固化、官方一键救砖、iStore、Docker、OpenClash、米家中枢 |
+| **小米路由器 BE10000 Pro** | `RP04` | ARM64 (64位) | `/data/other` + M.2 硬盘 + USB | **架构与存储通配** | 原生兼容外接 M.2 / USB Docker (`docker1.sock`) 自动优先挂载 |
+| **小米路由器 BE6500 Pro** | `RD08` | ARM64 (64位) | `/data/other` 独立分区 | **架构与存储通配** | 保留内置米家蓝牙/中枢网关容器与安全空间余量 |
+| **小米万兆路由器 BE10000** | `RC01` | ARM64 (64位) | `/data/other` + USB | **架构与存储通配** | 首页仪表盘自动识别 10G / 2.5G / USB 网口与存储 |
+| **小米路由器 BE7000** | `RD09` | ARM64 (64位) | `/data/other` + USB | **架构与存储通配** | 完整支持 iStore 商店与外接存储扩展 |
+
+> **说明**：如果你使用的是上述列表之外的机型，请勿强行刷入或安装；不确定的用户可先在 [会员群](#会员群) 咨询确认。
+
+---
+
+## 核心特性
+
+- **100% 保留小米原厂性能与生态**
+  - 不改分区表、不刷第三方 U-Boot、不替换内核；完整保留小米原厂 Wi-Fi 7 无线驱动、硬件 NAT/PPE 加速、官方 Mesh 组网与米家智能中枢（`miot_central`）。
+  - 自动屏蔽小米后台静默 OTA 升级（可逆，卸载 Wiro 时自动恢复原厂状态），防止半夜自动更新掉 SSH。
+- **原生融合 iStoreOS + Argon 界面**
+  - 小米原厂管理后台顶栏无痕嵌入 **「Wiro」** 按钮，点击直达 Wiro iStoreOS（`:8899`），完美跟随自定义网关 IP（不限于 `192.168.31.1`）。
+  - 首页仪表盘实时展示 **CPU 负载/温度、内存占用、实时上下行流量、1G/2.5G/10G 网口自适应状态、内置/外接磁盘空间**。
+- **官方 iStore 应用商店开箱即用**
+  - 完整适配 chroot 原生 `tasks` 任务引擎、`rpcd` ACL 热重载与前端菜单自动刷新：在 iStore 商店安装、手动上传 `.ipk` 或卸载插件（如 OpenClash、Lucky、DDNS-GO 等）后，**刷新页面菜单即刻同步**，无需重登或清缓存。
+  - 默认出厂为**纯净底座**，不捆绑任何第三方代理插件，按需自由安装。
+- **Docker 无缝打通外接存储**
+  - 自动优先接管小米官方外置 USB / M.2 硬盘的 Docker 守护进程（`docker1.sock`），支持冷启动与延迟挂载热切换，避免把容器镜像塞满内置闪存。
+- **实用增强与一键安全撤退**
+  - **无线漫游配置**：提供胶囊开关一键控制 `802.11k / 802.11v`，与小米原生配置打通。
+  - **离线终端识别**：内置 40,000+ 条 OUI 厂商库，离线精准识别局域网设备品牌。
+  - **系统 → 备份与升级**：支持配置备份/还原、Wiro 在线热升级，以及**一键纯净卸载**（秒级恢复 100% 纯净小米原厂后台）。
+  - **默认密码安全提醒**：首次登录默认账号 `root` / 密码 `password`，未改密前顶部持续提醒前往「系统 → 管理权」修改。
+
+---
+
+## 两种安装方式
+
+### 方式一：使用「Wiro-xiaomi一键刷机」（推荐普通用户 · 闭源收费）
+
+适合不想折腾命令行、不想查固件漏洞的用户，全程图形化引导、3~5 分钟自动完成：
+
+1. 前往 [Releases 最新版](../../releases/latest) 下载 `Wiro-xiaomi一键刷机.zip` 并解压，在 [赞助会员商店](https://wzyp.cn/shop/155QK568) 获取激活密钥。
+2. 电脑用网线直连小米路由器 LAN 口，右键**以管理员身份运行** `Wiro-xiaomi一键刷机.exe`。
+3. 填入 **激活密钥** 和 **路由器后台管理密码**（如改过内网网段，在下方「高级设置」填入实际地址），点击 **「开始刷机」** 即可全自动完成：开启 SSH → 配置软固化 → 部署 Wiro iStoreOS → 自动验证。
+
+> **关于软固化**：一键刷机采用**零风险双通道软固化**（不写 `bdata`、不碰底层分区），路由器正常重启后 SSH 与 Wiro 自动生效；如需完全恢复原厂，只需在路由器恢复出厂设置或使用 **Wiro-xiaomi一键救砖** 即可。
+
+### 方式二：手动部署开源版（适合极客 / 已有 SSH 的开发者 · 免费开源）
+
+如果你已经自行开启了路由器的 SSH，可以直接下载 [Releases](../../releases/latest) 中的开源底包 `wiro-os-arm64.tar.gz` 配合本仓库的 `payload/bin/wiro-ctl` 手动部署。详细命令与步骤请参阅 **[安装与使用完整教程 (INSTALL-GUIDE.md)](INSTALL-GUIDE.md)**。
+
+---
+
+## 常见问题
+
+<details>
+<summary><b>1. 装了 Wiro 会影响小米原厂 Wi-Fi 7 速度、Mesh 或米家智能中枢吗？</b></summary>
+
+不会。Wiro 运行在独立隔离的 OpenWrt chroot 环境中，不替换小米官方内核、无线驱动、硬件转发引擎或米家中枢容器（`miot_central`），原厂功能 100% 保留。
+</details>
+
+<details>
+<summary><b>2. 重启路由器后 Wiro 和 SSH 还在吗？怎么恢复成纯原厂？</b></summary>
+
+使用软固化后，正常重启路由器约 5~60 秒内 SSH 与 Wiro 会自动拉起。如需彻底还原为纯净原厂：
+- **仅卸载 Wiro**：在 Wiro 后台进入「系统 → 备份与升级」点击「一键纯净卸载」；
+- **完全恢复出厂**：在小米后台恢复出厂设置，或使用配套的 `Wiro-xiaomi一键救砖` 刷回小米官方固件包。
+</details>
+
+<details>
+<summary><b>3. 我的路由器后台地址改成了 192.168.1.1 或 10.0.0.1，能正常使用吗？</b></summary>
+
+完全支持。Wiro 的管理端口监听在全网卡 `:8899`，小米后台顶栏按钮与跳转规则均动态跟随当前域名/IP。使用一键刷机时，只需展开底部「高级设置」填入你的实际路由器后台地址即可。
+</details>
+
+<details>
+<summary><b>4. 一键刷机失败会扣激活密钥次数吗？</b></summary>
+
+不会。只有完整走完刷机与最终验证后才会核销次数；中途取消、密码填错或网络中断都会自动退回本次额度，同一台设备重试也不重复计次。
+</details>
+
+<details>
+<summary><b>5. Wiro 登录账号密码是什么？</b></summary>
+
+默认登录账号为 `root`，默认密码为 `password`（SSH 默认密码同为 `password`）。首次登录后请按页面顶部提示前往「系统 → 管理权」尽快修改密码。
+</details>
+
+---
+
+## 开源范围说明
+
+- **本仓库开源部分（GPL-3.0）**：
+  - `payload/bin/wiro-ctl`：Wiro-OS 控制器（顶栏注入、Nginx 转发、Docker 外置盘适配、可逆 OTA 拦截、启停与卸载）
+  - `chroot-overlay/`：Wiro iStoreOS 全部定制 LuCI 页面、rpcd 后端、原生 `tasks`/`rpcd` 守护脚本与 Argon 主题增强
+  - `payload/data/oui.txt`：离线终端 OUI 厂商库
+  - Release 附带的 `wiro-os-arm64.tar.gz` 开源系统底包
+- **闭源收费部分（不在本仓库开源）**：
+  - **`Wiro-xiaomi一键刷机`**（自动开 SSH、双通道软固化、云端签名下发与全自动部署）
+  - **`Wiro-xiaomi一键救砖`**（官方 DHCP + TFTP 协议全自动防呆救砖工具）
+
+完整开源协议与致谢详见 [ATTRIBUTION.md](ATTRIBUTION.md) 与 [LICENSE](LICENSE)。
+
+---
+
+## Wiro 家族其它项目
+
+| 机型 | 硬件平台 | 亮点 | 链接 |
+| :--- | :--- | :--- | :--- |
+| **Spectrum SBE1V1K (Askey RTQ7300T)** | 高通 IPQ9574 + 3× QCN9224 · 万兆三频 Wi-Fi 7 | 高通 PPE 硬件 QoS 游戏低延迟 · 6GHz Mesh · 免拆机一键刷机 | [GitHub 仓库](https://github.com/orangeyoo/SBE1V1K-RTQ7300T-IPQ9574-OpenWrt-iStoreOS-WiFi7) · [官网专页](https://orangeyoo.github.io/sbe1v1k/) |
+| **Gemtek XG2010G** | 达发 AN7581 · 10G PON 万兆光猫 | XG-PON / GPON 猫棒替代 · 实测 9.0Gbps · 免拆机一键刷机 | [GitHub 仓库](https://github.com/orangeyoo/XG2010G-AN7581-OpenWrt-iStoreOS-10G-PON) |
+| **Gemtek XR1710G** | 达发 AN7581 + MT7996 · 双 10G 三频 Wi-Fi 7 | 双 10G 电口 · 6GHz 802.11s 专线 Mesh · 实测 9.835Gbps | [GitHub 仓库](https://github.com/orangeyoo/XR1710G-OpenWrt-iStoreOS-Community) |
+
+---
+
+## 会员群
+
+作者 **Orangeyoo** · QQ **50848** · 会员群 **1061612207**（[赞助会员获取密钥](https://wzyp.cn/shop/155QK568)后可加入获取技术支持）
+
+本项目为非官方社区开源项目，与小米科技（Xiaomi / MiWiFi）无关。刷机与系统改造存在风险，请严格核对机型后再操作，因操作不当造成的设备损坏由使用者自行承担。
+
+<sub>Wiro Xiaomi · 小米路由器刷 iStoreOS · 小米路由器 OpenWrt · BE7200 Pro 刷机 · BE7200 Pro SSH · BE7200 Pro iStoreOS · BE7200 Pro Docker · BE7200 Pro OpenClash · BE10000 Pro 刷机 · BE10000 Pro iStoreOS · BE6500 Pro 刷机 · BE6500 Pro 米家中枢 · 小米万兆路由器 BE10000 iStoreOS · BE7000 刷机 · 小米路由器免拆机刷机 · 小米路由器软固化 SSH · 小米路由器关闭自动更新 OTA · 小米路由器一键救砖 · MiWiFi chroot OpenWrt · ARM64 aarch64</sub>

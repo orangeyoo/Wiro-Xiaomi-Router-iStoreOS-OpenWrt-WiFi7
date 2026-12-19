@@ -1,0 +1,24 @@
+# Wiro Xiaomi — Native OpenWrt / iStoreOS Integration for Xiaomi ARM64 Wi-Fi 7 Routers
+
+> Latest **v1.0.5** (2026-12-19) — Open-source native OpenWrt 23.05 + iStoreOS + Argon + Docker chroot overlay for 64-bit ARM64 (`aarch64`) Xiaomi Wi-Fi 7 routers. Preserves 100% stock Xiaomi wireless drivers, hardware acceleration, official Mesh, and MiHome Central Hub (`miot_central`).
+
+- **GitHub Repository**: https://github.com/orangeyoo/Wiro-Xiaomi-Router-iStoreOS-OpenWrt-WiFi7
+- **Latest Releases (Open-Source Rootfs + Commercial One-Click Flasher & Rescue)**: https://github.com/orangeyoo/Wiro-Xiaomi-Router-iStoreOS-OpenWrt-WiFi7/releases/latest
+- **Installation Guide (ZH)**: https://github.com/orangeyoo/Wiro-Xiaomi-Router-iStoreOS-OpenWrt-WiFi7/blob/main/INSTALL-GUIDE.md
+- **Sponsor / One-Click Key Shop**: https://wzyp.cn/shop/155QK568
+
+## Supported Hardware (ARM64 / aarch64 Only)
+- **Xiaomi BE7200 Pro (`RP09`)**: Full E2E hardware verified (One-Click Flasher, soft persistence, official TFTP rescue, iStore, Docker, OpenClash, MiHome Hub).
+- **Xiaomi BE10000 Pro (`RP04`)**: Supported (auto external M.2 / USB Docker `docker1.sock` priority).
+- **Xiaomi BE6500 Pro (`RD08`)**: Supported (preserves `miot_central` with >= 25 MB flash reserve).
+- **Xiaomi BE10000 (`RC01`)**: Supported (10G/2.5G/USB dashboard auto-detection).
+- **Xiaomi BE7000 (`RD09`)**: Supported.
+- **Unsupported Warning**: Do NOT install on small-flash routers without `/data/other` (>= 120 MB) or external USB storage (e.g. AX3000T, BE3600, BE6500 non-Pro, Mesh sub-nodes) or any 32-bit/MIPS/x86 devices.
+
+## Key Technical Facts
+- **Architecture**: Isolated OpenWrt 23.05 ARM64 chroot on `:8899` (`0.0.0.0:8899` / `[::]:8899`), zero boot/kernel/MTD modification, 1-click reversible uninstall.
+- **Stock Integration**: Bind-mounts a gradient `Wiro` button in MiWiFi header (`location.hostname:8899`), nginx `/wiro` redirect (`$host:8899`), and reversible auto-OTA blocker (`otapredownload` bind to `/bin/true`).
+- **iStore & Plugin Fix**: Chroot-native `/etc/init.d/tasks`, chroot-native `/etc/init.d/rpcd` (`SIGHUP` ACL hot-reload), `/bin/opkg` post-install hook, and Argon `header.htm` `sessionStorage` menu cache auto-sync.
+- **Default Credentials**: Web UI `http://<router-ip>:8899/` (`root` / `password`), SSH `root` / `password`. Argon displays a top warning banner until the default password is changed.
+- **Open-Source Boundary**: Wiro Xiaomi controller (`wiro-ctl`), `chroot-overlay/`, and `wiro-os-arm64.tar.gz` are open-source (GPL-3.0). `Wiro-xiaomi一键刷机` (One-Click Flasher) and `Wiro-xiaomi一键救砖` (One-Click Rescue) are closed-source commercial tools distributed only as binaries in Releases.
+- **Author & Support**: Orangeyoo · QQ 50848 · Member Group 1061612207.

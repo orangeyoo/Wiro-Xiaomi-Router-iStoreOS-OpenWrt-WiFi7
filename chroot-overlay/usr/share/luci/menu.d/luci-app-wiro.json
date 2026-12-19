@@ -1,0 +1,46 @@
+{
+	"admin/system/wiro_flash": {
+		"title": "闪存健康度",
+		"order": 15,
+		"action": {
+			"type": "view",
+			"path": "wiro/flash"
+		},
+		"depends": {
+			"acl": [ "wiro-hardware" ]
+		}
+	},
+	"admin/system/wiro_led_nfc": {
+		"title": "LED 灯与 NFC",
+		"order": 16,
+		"action": {
+			"type": "view",
+			"path": "wiro/led_nfc"
+		},
+		"depends": {
+			"acl": [ "wiro-hardware" ]
+		}
+	},
+	"admin/network/wiro_clients": {
+		"title": "终端设备管理",
+		"order": 5,
+		"action": {
+			"type": "view",
+			"path": "wiro/clients"
+		},
+		"depends": {
+			"acl": [ "wiro-hardware" ]
+		}
+	},
+	"admin/network/wiro_wifi": {
+		"title": "无线漫游配置",
+		"order": 6,
+		"action": {
+			"type": "view",
+			"path": "wiro/wifi"
+		},
+		"depends": {
+			"acl": [ "wiro-hardware" ]
+		}
+	}
+}

@@ -1,0 +1,17 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Wiro Xiaomi Open-Source Overlay & Controller
+Copyright (C) 2026 Orangeyoo
+
+This project's open-source components (payload/bin/wiro-ctl, chroot-overlay/,
+and the wiro-os-arm64 rootfs overlay) are free software: you can redistribute
+them and/or modify them under the terms of the GNU General Public License as
+published by the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+See the full text of the GNU General Public License v3.0 at:
+https://www.gnu.org/licenses/gpl-3.0.txt
+
+Note: Commercial companion desktop tools ("Wiro-xiaomi一键刷机" and
+"Wiro-xiaomi一键救砖") distributed as binaries in GitHub Releases are
+closed-source proprietary software and are NOT covered by this GPL license.

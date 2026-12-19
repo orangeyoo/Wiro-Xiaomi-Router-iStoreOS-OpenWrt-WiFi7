@@ -1,0 +1,162 @@
+#!/bin/sh
+# Signature: orangeyoo@50848 | Version: orangeyoo@mi
+# Wiro Chroot native /etc/init.d/tasks — full drop-in replacement for procd-backed taskd.
+
+export PATH="/usr/sbin:/usr/bin:/sbin:/bin:${PATH:-}"
+. /usr/share/libubox/jshn.sh
+
+TASKS_RUN_DIR="/tmp/run/tasks"
+TASKS_LOG_DIR="/var/log/tasks"
+
+_is_running() {
+	local dir="$TASKS_RUN_DIR/$1"
+	[ -d "$dir" ] || return 1
+	[ -f "$dir/stop" ] && return 1
+	local pid
+	pid="$(cat "$dir/pid" 2>/dev/null)"
+	[ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
+}
+
+_dump_one_task() {
+	local task_id="$1"
+	local dir="$TASKS_RUN_DIR/$task_id"
+	[ -d "$dir" ] || return 1
+
+	local running=0
+	_is_running "$task_id" && running=1
+
+	local start stop exit_code time_wait cmd
+	start="$(cat "$dir/start" 2>/dev/null)"
+	stop="$(cat "$dir/stop" 2>/dev/null)"
+	exit_code="$(cat "$dir/exit_code" 2>/dev/null)"
+	time_wait="$(cat "$dir/time_wait" 2>/dev/null)"
+	cmd="$(cat "$dir/cmd" 2>/dev/null)"
+
+	json_add_boolean running "$running"
+	json_add_array command
+	json_add_string "" "sh"
+	json_add_string "" "-c"
+	json_add_string "" "exec /usr/libexec/taskd '$task_id' \"\$0\""
+	json_add_string "" "${cmd:-#}"
+	json_close_array
+	json_add_object data
+	[ -n "$start" ] && json_add_string start "$start"
+	[ -n "$time_wait" ] && json_add_string time_wait "$time_wait"
+	if [ "$running" -eq 0 ]; then
+		[ -n "$stop" ] && json_add_string stop "$stop"
+		[ -n "$exit_code" ] && json_add_string exit_code "$exit_code"
+	fi
+	json_close_object
+}
+
+task_add() {
+	local task_id="$1"
+	local task_cmd="$2"
+	local time_wait="$3"
+	[ -z "$task_id" -o -z "$task_cmd" ] && return 127
+
+	if _is_running "$task_id"; then
+		echo "already running" >&2
+		return 1
+	fi
+	mkdir -p "$TASKS_LOG_DIR" "$TASKS_RUN_DIR/$task_id" || return 1
+	: > "$TASKS_LOG_DIR/$task_id.log"
+	rm -f "$TASKS_RUN_DIR/$task_id/stop" "$TASKS_RUN_DIR/$task_id/exit_code" "$TASKS_RUN_DIR/$task_id/pid"
+	date +'%s' > "$TASKS_RUN_DIR/$task_id/start"
+	printf '%s' "$time_wait" > "$TASKS_RUN_DIR/$task_id/time_wait"
+	printf '%s' "$task_cmd" > "$TASKS_RUN_DIR/$task_id/cmd"
+
+	(
+		exec </dev/null >/dev/null 2>&1 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-
+		exec /usr/libexec/taskd "$task_id" "$task_cmd"
+	) &
+	echo "$!" > "$TASKS_RUN_DIR/$task_id/pid"
+	return 0
+}
+
+task_del() {
+	local task_id="$1"
+	[ -z "$task_id" ] && return 127
+	local dir="$TASKS_RUN_DIR/$task_id"
+	if [ -f "$dir/pid" ]; then
+		local pid
+		pid="$(cat "$dir/pid" 2>/dev/null)"
+		if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+			kill "$pid" 2>/dev/null || true
+			sleep 1
+			kill -0 "$pid" 2>/dev/null && kill -9 "$pid" 2>/dev/null || true
+		fi
+	fi
+	rm -rf "$dir"
+	rm -f "$TASKS_LOG_DIR/$task_id.log"
+	return 0
+}
+
+task_status() {
+	local task_id="$1"
+	if [ -n "$task_id" ]; then
+		[ -d "$TASKS_RUN_DIR/$task_id" ] || return 1
+		json_init
+		_dump_one_task "$task_id"
+		json_dump
+		return 0
+	fi
+	json_init
+	if [ -d "$TASKS_RUN_DIR" ]; then
+		for d in "$TASKS_RUN_DIR"/*; do
+			[ -d "$d" ] || continue
+			local id="${d##*/}"
+			json_add_object "$id"
+			_dump_one_task "$id"
+			json_close_object
+		done
+	fi
+	json_dump
+	return 0
+}
+
+task_gc() {
+	[ -d "$TASKS_RUN_DIR" ] || return 0
+	local now
+	now="$(date +'%s')"
+	for d in "$TASKS_RUN_DIR"/*; do
+		[ -d "$d" ] || continue
+		local id="${d##*/}"
+		_is_running "$id" && continue
+		local tw stop
+		tw="$(cat "$d/time_wait" 2>/dev/null)"
+		[ "$tw" = "-1" ] && continue
+		stop="$(cat "$d/stop" 2>/dev/null)"
+		[ -z "$stop" ] && stop="$(date +'%s' -r "$TASKS_LOG_DIR/$id.log" 2>/dev/null || echo 0)"
+		if [ $((stop + ${tw:-0})) -lt "$now" ]; then
+			task_del "$id"
+		fi
+	done
+	return 0
+}
+
+_task_onstop() {
+	local task_id="$1"
+	local exit_code="$2"
+	[ -z "$task_id" ] && return 127
+	local dir="$TASKS_RUN_DIR/$task_id"
+	[ -d "$dir" ] || return 0
+	printf '%s' "${exit_code:-0}" > "$dir/exit_code"
+	date +'%s' > "$dir/stop"
+	# Auto-refresh LuCI menu cache and reload chroot rpcd ACLs so newly installed/removed apps appear immediately
+	rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache/* 2>/dev/null || true
+	if [ -f /tmp/run/rpcd.pid ]; then
+		kill -HUP "$(cat /tmp/run/rpcd.pid 2>/dev/null)" 2>/dev/null || true
+	fi
+	return 0
+}
+
+case "$1" in
+	task_add) shift; task_add "$@" ;;
+	task_del) shift; task_del "$@" ;;
+	task_status) shift; task_status "$@" ;;
+	task_gc) shift; task_gc "$@" ;;
+	_task_onstop) shift; _task_onstop "$@" ;;
+	start|stop|restart|reload|enable|disable|enabled|running) exit 0 ;;
+	*) exit 0 ;;
+esac

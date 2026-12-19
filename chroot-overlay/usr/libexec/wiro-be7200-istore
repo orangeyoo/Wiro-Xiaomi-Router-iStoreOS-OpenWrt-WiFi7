@@ -1,0 +1,222 @@
+#!/bin/sh
+# Signature: orangeyoo@50848 | Version: orangeyoo@mi
+# Universal Xiaomi ARM64 Wi-Fi 7 hardware adapter for iStoreX / QuickStart Dashboard APIs
+# Auto-detects 100M / 1G / 2.5G / 5G / 10G physical ports, WAN/LAN roles, devices, and live traffic.
+
+OUI_FILE="/host/data/wiro/data/oui.txt"
+NAMES_FILE="/host/data/wiro/config/names.conf"
+LEASES_FILE="/host/tmp/dhcp.leases"
+
+j_esc() {
+    printf '%s' "$1" | awk 'BEGIN{RS="\0";ORS=""}{gsub(/\\/,"\\\\");gsub(/"/,"\\\"");gsub(/\r/,"");gsub(/\n/,"\\n");print}'
+}
+
+get_wan_info() {
+    wan_dev="$(ip route 2>/dev/null | awk '/^default/{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}')"
+    wan_gw="$(ip route 2>/dev/null | awk '/^default/{for(i=1;i<=NF;i++) if($i=="via"){print $(i+1); exit}}')"
+    wan_ip=""
+    [ -n "$wan_dev" ] && wan_ip="$(ip -4 addr show "$wan_dev" 2>/dev/null | awk '/inet /{split($2,a,"/"); print a[1]; exit}')"
+    lan_ip="$(ip -4 addr show br-lan 2>/dev/null | awk '/inet /{split($2,a,"/"); print a[1]; exit}')"
+    lan_ip="${lan_ip:-192.168.31.1}"
+}
+
+discover_ports() {
+    # Auto-detect physical Ethernet ports across Xiaomi ARM64 models (BE6500 Pro / BE7000 / BE7200 Pro / BE10000 / BE10000 Pro)
+    local sub_ports="" phys_ports="" out="" d
+    for d in /sys/class/net/eth[0-9]*.[0-9]*; do
+        [ -d "$d" ] || continue
+        sub_ports="$sub_ports $(basename "$d")"
+    done
+    for d in /sys/class/net/eth[0-9]*; do
+        [ -d "$d" ] || continue
+        local bn="$(basename "$d")"
+        case "$bn" in *.*) continue ;; esac
+        # Skip eth0 master if VLAN sub-interfaces eth0.x exist
+        if [ "$bn" = "eth0" ] && [ -n "$sub_ports" ]; then
+            continue
+        fi
+        phys_ports="$phys_ports $bn"
+    done
+    out="$(printf '%s\n' $sub_ports $phys_ports | awk 'NF && !seen[$0]++' | sort -V 2>/dev/null || printf '%s\n' $sub_ports $phys_ports | awk 'NF && !seen[$0]++' | sort)"
+    [ -n "$out" ] && printf '%s\n' "$out" || printf 'eth0.2\neth0.3\neth0.4\neth0.5\n'
+}
+
+port_tier_from_speed() {
+    local spd="$1" dev="$2" hw="$3"
+    if [ "$spd" -ge 10000 ] 2>/dev/null; then
+        echo "10G"
+    elif [ "$spd" -ge 5000 ] 2>/dev/null; then
+        echo "5G"
+    elif [ "$spd" -ge 2500 ] 2>/dev/null; then
+        echo "2.5G"
+    elif [ "$spd" -ge 1000 ] 2>/dev/null; then
+        echo "1G"
+    elif [ "$spd" -gt 0 ] 2>/dev/null; then
+        echo "${spd}M"
+    else
+        # Unlinked fallback: probe ethtool max supported speed if available
+        if command -v ethtool >/dev/null 2>&1; then
+            local caps="$(ethtool "$dev" 2>/dev/null)"
+            case "$caps" in
+                *10000base*) echo "10G"; return ;;
+                *5000base*)  echo "5G"; return ;;
+                *2500base*)  echo "2.5G"; return ;;
+                *1000base*)  echo "1G"; return ;;
+            esac
+        fi
+        # Unlinked model hint
+        case "$hw" in
+            RP09|RD08|RD09) echo "2.5G" ;;
+            RP04|RC01)
+                case "$dev" in
+                    eth4|eth5|eth0.5|eth0.6) echo "10G" ;;
+                    *) echo "2.5G" ;;
+                esac
+                ;;
+            *) echo "网口" ;;
+        esac
+    fi
+}
+
+emit_ports_json() {
+    get_wan_info
+    local hw="$(cat /tmp/wiro_hw 2>/dev/null | tr -d '\r\n')"
+    first=1
+    idx=1
+    for dev in $(discover_ports); do
+        p="/sys/class/net/$dev"
+        [ -d "$p" ] || continue
+        car="$(cat "$p/carrier" 2>/dev/null || echo 0)"
+        op="$(cat "$p/operstate" 2>/dev/null || echo down)"
+        spd="$(cat "$p/speed" 2>/dev/null || echo 0)"
+        [ "$spd" -lt 0 ] 2>/dev/null && spd=0
+        # On 2.5G switch models (e.g. RP09/RD08/RD09), VLAN sub-interfaces eth0.x report the internal 10G CPU-switch bus speed
+        case "$hw" in
+            RP09|RD08|RD09)
+                case "$dev" in eth0.*) [ "$spd" -gt 2500 ] 2>/dev/null && spd=2500 ;; esac
+                ;;
+        esac
+        mac="$(cat "$p/address" 2>/dev/null || echo 00:00:00:00:00:00)"
+        rx="$(cat "$p/statistics/rx_bytes" 2>/dev/null || echo 0)"
+        tx="$(cat "$p/statistics/tx_bytes" 2>/dev/null || echo 0)"
+        st="down"
+        lstate="DOWN"
+        [ "$car" = "1" ] || [ "$op" = "up" ] && { st="up"; lstate="UP"; }
+        tier="$(port_tier_from_speed "$spd" "$dev" "$hw")"
+        spd_txt=""
+        if [ "$st" = "up" ]; then
+            if [ "$spd" -gt 0 ] 2>/dev/null; then
+                spd_txt="${spd}Mb/s"
+            else
+                case "$tier" in
+                    10G)  spd_txt="10000Mb/s" ;;
+                    5G)   spd_txt="5000Mb/s" ;;
+                    2.5G) spd_txt="2500Mb/s" ;;
+                    1G)   spd_txt="1000Mb/s" ;;
+                    *)    spd_txt="1000Mb/s" ;;
+                esac
+            fi
+        fi
+        role="lan"
+        if [ "$dev" = "$wan_dev" ]; then role="wan"; fi
+        [ "$first" = "0" ] && printf ','
+        first=0
+        printf '{"name":"%s-%d (%s)","label":"%s-%d","deviceName":"%s","interfaceNames":["%s"],"linkState":"%s","linkSpeed":"%s","status":"%s","link":%s,"speed":"%s","duplex":"full","mac":"%s","firewallType":"%s","rxBytes":%s,"txBytes":%s}' \
+            "$tier" "$idx" "$dev" "$tier" "$idx" "$dev" "$role" "$lstate" "$spd_txt" "$st" "$([ "$st" = "up" ] && echo true || echo false)" "$spd_txt" "$mac" "$role" "$rx" "$tx"
+        idx=$((idx + 1))
+    done
+}
+
+case "$1" in
+    port_list)
+        get_wan_info
+        up="$(awk '{print int($1)}' /proc/uptime 2>/dev/null || echo 0)"
+        dns="$(awk '/^nameserver/{if(c++) printf ","; printf "\"%s\"", $2}' /tmp/resolv.conf 2>/dev/null)"
+        net_info="netFailed"
+        [ -n "$wan_ip" ] && net_info="netSuccess"
+        printf '{"success":0,"result":{"networkInfo":"%s","defaultInterface":"%s","proto":"%s","ipv4addr":"%s","ipv6addr":"","dnsProto":"dhcp","dnsList":[%s],"uptimeStamp":%s,"ports":[' \
+            "$net_info" "${wan_dev:-br-lan}" "$([ -n "$wan_ip" ] && echo dhcp || echo static)" "${wan_ip:-$lan_ip}" "$dns" "$up"
+        emit_ports_json
+        printf ']}}\n'
+        ;;
+    interface_config)
+        get_wan_info
+        ports_arr="$(discover_ports | awk '{if(c++) printf ","; printf "\"%s\"", $1}')"
+        printf '{"success":0,"result":{"devices":['
+        emit_ports_json
+        printf '],"interfaces":['
+        printf '{"name":"lan","proto":"static","ipv4Addr":"%s","ipv6Addr":"","portName":"br-lan","deviceNames":[%s],"ports":[%s],"firewallType":"lan"}' "$lan_ip" "$ports_arr" "$ports_arr"
+        if [ -n "$wan_ip" ]; then
+            printf ',{"name":"wan","proto":"dhcp","ipv4Addr":"%s","ipv6Addr":"","portName":"%s","deviceNames":["%s"],"ports":["%s"],"firewallType":"wan"}' "$wan_ip" "$wan_dev" "$wan_dev" "$wan_dev"
+        fi
+        printf ']}}\n'
+        ;;
+    list_devices)
+        awk -v oui_file="$OUI_FILE" -v names_file="$NAMES_FILE" -v leases_file="$LEASES_FILE" '
+        function jesc(s){ gsub(/\\/,"\\\\",s); gsub(/"/,"\\\"",s); gsub(/\r/,"",s); gsub(/\n/,"",s); return s }
+        BEGIN {
+            while ((getline l < oui_file) > 0) { t=index(l,"\t"); if(t>0){ k=toupper(substr(l,1,t-1)); v=substr(l,t+1); sub(/\r$/,"",v); oui[k]=v } }
+            close(oui_file)
+            while ((getline l < names_file) > 0) { if(l~/^#/||l=="") continue; e=index(l,"="); if(e>0){ k=toupper(substr(l,1,e-1)); v=substr(l,e+1); sub(/\r$/,"",v); cname[k]=v } }
+            close(names_file)
+            while ((getline l < leases_file) > 0) { n=split(l,f,/[ \t]+/); if(n>=4 && f[4]!="*") lhost[toupper(f[2])]=f[4] }
+            close(leases_file)
+            printf "{\"success\":0,\"result\":{\"dhcpTags\":[],\"devices\":["; first=1
+        }
+        NR>1 && $3!="0x0" && $4!="00:00:00:00:00:00" {
+            ip=$1; fl=$3; mac=toupper($4); dev=$6
+            if (seen[mac]++) next
+            p=mac; gsub(/:/,"",p); p=substr(p,1,6)
+            v=(p in oui)?oui[p]:"未知厂商"
+            h=(mac in lhost)?lhost[mac]:""
+            a=(mac in cname)?cname[mac]:""
+            disp=(a!="")?a:((h!="")?h:v)
+            on=(fl=="0x2"||fl=="0x6")?1:0
+            if (!first) printf ","; first=0
+            printf "{\"ip\":\"%s\",\"ipv4\":\"%s\",\"mac\":\"%s\",\"iface\":\"%s\",\"hostname\":\"%s\",\"name\":\"%s\",\"vendor\":\"%s\",\"company\":\"%s\",\"online\":%s,\"downloadSpeedStr\":\"0 B\",\"uploadSpeedStr\":\"0 B\"}", \
+                jesc(ip), jesc(ip), jesc(mac), jesc(dev), jesc(h), jesc(disp), jesc(v), jesc(v), (on?"true":"false")
+        }
+        END { printf "]}}\n" }
+        ' /proc/net/arp 2>/dev/null
+        ;;
+    docker_status)
+        st="stopped"
+        [ -S /var/run/docker.sock ] && st="running"
+        printf '{"success":0,"result":{"path":"/data/other/docker","status":"%s"}}\n' "$st"
+        ;;
+    net_stats)
+        get_wan_info
+        dev="${wan_dev:-br-lan}"
+        [ -r "/sys/class/net/$dev/statistics/rx_bytes" ] || dev="br-lan"
+        rx="$(cat "/sys/class/net/$dev/statistics/rx_bytes" 2>/dev/null || echo 0)"
+        tx="$(cat "/sys/class/net/$dev/statistics/tx_bytes" 2>/dev/null || echo 0)"
+        now="$(date +'%s')"
+        prev_f="/tmp/wiro_net_prev"
+        hist_f="/tmp/wiro_net_hist"
+        if [ -f "$prev_f" ]; then
+            read -r p_ts p_rx p_tx p_dev < "$prev_f"
+            dt=$((now - ${p_ts:-0}))
+            if [ "$p_dev" = "$dev" ] && [ "$dt" -gt 0 ] && [ "$dt" -le 300 ]; then
+                awk -v s="$p_ts" -v e="$now" -v dt="$dt" -v rx="$rx" -v prx="${p_rx:-0}" -v tx="$tx" -v ptx="${p_tx:-0}" -v islan="$([ "$dev" = "br-lan" ] && echo 1 || echo 0)" 'BEGIN{
+                    drx = rx - prx; if (drx < 0) drx = 0;
+                    dtx = tx - ptx; if (dtx < 0) dtx = 0;
+                    dl = int((islan ? dtx : drx) / dt);
+                    ul = int((islan ? drx : dtx) / dt);
+                    printf "%s %s %d %d\n", s, e, dl, ul;
+                }' >> "$hist_f"
+                tail -n 12 "$hist_f" > "${hist_f}.tmp" 2>/dev/null && mv "${hist_f}.tmp" "$hist_f"
+                printf '%s %s %s %s\n' "$now" "$rx" "$tx" "$dev" > "$prev_f"
+            elif [ "$p_dev" != "$dev" ] || [ "$dt" -gt 300 ]; then
+                rm -f "$hist_f"
+                printf '%s %s %s %s\n' "$now" "$rx" "$tx" "$dev" > "$prev_f"
+            fi
+        else
+            printf '%s %s %s %s\n' "$now" "$rx" "$tx" "$dev" > "$prev_f"
+        fi
+        printf '{"result":{"slots":12,"items":['
+        if [ -f "$hist_f" ]; then
+            awk '{if(c++) printf ","; printf "{\"startTime\":%s,\"endTime\":%s,\"downloadSpeed\":%s,\"uploadSpeed\":%s}", $1, $2, $3, $4}' "$hist_f"
+        fi
+        printf ']}}\n'
+        ;;
+esac

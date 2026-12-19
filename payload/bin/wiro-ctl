@@ -1,0 +1,473 @@
+#!/bin/sh
+# Signature: orangeyoo@50848 | Version: orangeyoo@mi
+# Wiro-OS Chroot Controller v3.0 for Xiaomi MiWiFi (BE7200 Pro & ARM64 family)
+# Runs a real, isolated OpenWrt 23.05 + Argon + Official iStore chroot on :8899
+# Zero boot/kernel modification; 100% stock Xiaomi drivers preserved; 1-click reversible.
+
+set -u
+
+WIRO_DIR="/data/wiro"
+WIRO_RUN="/tmp/wiro"
+WIRO_CONF="$WIRO_DIR/config/wiro.conf"
+WIRO_PORT=8899
+
+if [ -d /data/other ] && grep -qs " /data/other " /proc/mounts 2>/dev/null; then
+    CHROOT_DIR="/data/other/wiro-os"
+else
+    CHROOT_DIR="/data/wiro/os"
+fi
+[ -f "$WIRO_CONF" ] && . "$WIRO_CONF"
+
+OEM_HEADER="/usr/lib/lua/luci/view/web/inc/header.htm"
+OEM_NGINX_LOC="/etc/nginx/default-locations.conf"
+OEM_DROPBEAR="/etc/init.d/dropbear"
+OEM_OTAPRED="/usr/sbin/otapredownload"
+TMP_HEADER="$WIRO_RUN/header.htm"
+TMP_NGINX_LOC="$WIRO_RUN/default-locations.conf"
+TMP_DROPBEAR="$WIRO_RUN/dropbear.init"
+INIT_SCRIPT="/etc/init.d/wiro"
+OLD_UHTTPD_PID="$WIRO_RUN/uhttpd.pid"
+
+log() {
+    echo "[wiro-ctl] $*"
+}
+
+is_mounted() {
+    grep -qs " $1 " /proc/mounts
+}
+
+patch_header() {
+    [ -f "$OEM_HEADER" ] || { log "WARN: $OEM_HEADER not found"; return 0; }
+    mkdir -p "$WIRO_RUN"
+    is_mounted "$OEM_HEADER" && umount "$OEM_HEADER" 2>/dev/null || true
+
+    awk -v port="$WIRO_PORT" '
+    BEGIN {
+        injected = 0
+        q = sprintf("%c", 39)
+        btn = "                    <!-- WIRO_MENU_START -->\n" \
+              "                    <style>#wiro-nav-btn{opacity:1!important;text-shadow:none!important;font-weight:700!important;}#wiro-nav-btn .wiro-ai-txt{display:inline-block;font-weight:700;letter-spacing:0.3px;background:linear-gradient(95deg,#e6f9ff 0%,#f6e6ff 28%,#ffb6da 58%,#ffd080 82%,#fff3b0 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;filter:drop-shadow(0 1px 2px rgba(0,36,84,0.32));transition:filter .2s ease;}#wiro-nav-btn:hover .wiro-ai-txt{filter:brightness(1.1) drop-shadow(0 0 8px rgba(255,222,173,0.5));}</style>\n" \
+              "                    <li style=\"margin-right: 0\"><a href=\"/wiro/\" id=\"wiro-nav-btn\" onclick=\"location.href=" q "http://" q "+location.hostname+" q ":" port "/" q ";return false;\"><span class=\"wiro-ai-txt\">Wiro</span></a></li>\n" \
+              "                    <!-- WIRO_MENU_END -->"
+    }
+    /WIRO_MENU_START/,/WIRO_MENU_END/ { next }
+    {
+        print $0
+        if ($0 ~ /\/prosetting/ && $0 ~ /<\/li>/) {
+            print btn
+            injected++
+        }
+    }
+    END {
+        if (injected == 0) exit 2
+    }
+    ' "$OEM_HEADER" > "$TMP_HEADER"
+
+    if [ $? -eq 0 ] && [ -s "$TMP_HEADER" ]; then
+        mount --bind "$TMP_HEADER" "$OEM_HEADER"
+        rm -rf /tmp/luci-indexcache /tmp/luci-modulecache/* 2>/dev/null || true
+        log "Injected Wiro nav button (-> :${WIRO_PORT}) into $OEM_HEADER"
+    else
+        log "WARN: Could not match /prosetting anchor in $OEM_HEADER"
+        rm -f "$TMP_HEADER"
+    fi
+}
+
+unpatch_header() {
+    if is_mounted "$OEM_HEADER"; then
+        umount "$OEM_HEADER" 2>/dev/null || umount -l "$OEM_HEADER" 2>/dev/null || true
+        rm -rf /tmp/luci-indexcache /tmp/luci-modulecache/* 2>/dev/null || true
+        log "Restored stock $OEM_HEADER"
+    fi
+    rm -f "$TMP_HEADER"
+}
+
+patch_nginx() {
+    [ -f "$OEM_NGINX_LOC" ] || return 0
+    mkdir -p "$WIRO_RUN"
+    is_mounted "$OEM_NGINX_LOC" && umount "$OEM_NGINX_LOC" 2>/dev/null || true
+
+    awk '/# WIRO_NGINX_START/,/# WIRO_NGINX_END/{next} {print}' "$OEM_NGINX_LOC" > "$TMP_NGINX_LOC"
+    cat <<EOF >> "$TMP_NGINX_LOC"
+
+		# WIRO_NGINX_START
+		location ^~ /wiro {
+			return 302 http://\$host:${WIRO_PORT}/;
+		}
+		# WIRO_NGINX_END
+EOF
+
+    mount --bind "$TMP_NGINX_LOC" "$OEM_NGINX_LOC"
+    if /usr/sbin/nginx -t -c /etc/nginx/nginx.conf >/dev/null 2>&1; then
+        /usr/sbin/nginx -s reload >/dev/null 2>&1 || /etc/init.d/nginx reload >/dev/null 2>&1 || true
+        log "Mounted Wiro nginx redirect (/wiro -> :${WIRO_PORT}) and reloaded nginx"
+    else
+        log "WARN: nginx -t failed, rolling back nginx bind"
+        umount "$OEM_NGINX_LOC" 2>/dev/null || true
+        rm -f "$TMP_NGINX_LOC"
+    fi
+}
+
+unpatch_nginx() {
+    if is_mounted "$OEM_NGINX_LOC"; then
+        umount "$OEM_NGINX_LOC" 2>/dev/null || umount -l "$OEM_NGINX_LOC" 2>/dev/null || true
+        /usr/sbin/nginx -s reload >/dev/null 2>&1 || /etc/init.d/nginx reload >/dev/null 2>&1 || true
+        log "Restored stock $OEM_NGINX_LOC"
+    fi
+    rm -f "$TMP_NGINX_LOC"
+}
+
+patch_dropbear() {
+    [ -f "$OEM_DROPBEAR" ] || return 0
+    mkdir -p "$WIRO_RUN"
+    is_mounted "$OEM_DROPBEAR" && umount "$OEM_DROPBEAR" 2>/dev/null || true
+    # Remove stock release-channel SSH block via reversible bind mount (prevents WAN hotplug reload from killing SSH)
+    sed 's/channel=`\/sbin\/uci get \/usr\/share\/xiaoqiang\/xiaoqiang_version.version.CHANNEL`/channel="debug"/g; s/"\$flg_ssh" != "1" -o "\$channel" = "release"/"$channel" = "never_block"/g' "$OEM_DROPBEAR" > "$TMP_DROPBEAR"
+    if [ -s "$TMP_DROPBEAR" ]; then
+        chmod +x "$TMP_DROPBEAR"
+        mount --bind "$TMP_DROPBEAR" "$OEM_DROPBEAR"
+        log "Protected $OEM_DROPBEAR via bind mount (SSH stays alive across WAN reloads)"
+    fi
+}
+
+unpatch_dropbear() {
+    if is_mounted "$OEM_DROPBEAR"; then
+        umount "$OEM_DROPBEAR" 2>/dev/null || umount -l "$OEM_DROPBEAR" 2>/dev/null || true
+        log "Restored stock $OEM_DROPBEAR"
+    fi
+    rm -f "$TMP_DROPBEAR"
+}
+
+patch_ota() {
+    # Disable Xiaomi automatic background OTA download/upgrade (reversible on uninstall)
+    if [ -f /etc/config/otapred ]; then
+        uci -q set otapred.settings.enabled='0' 2>/dev/null || true
+        uci -q set otapred.settings.auto='0' 2>/dev/null || true
+        uci -q commit otapred 2>/dev/null || true
+    fi
+    if [ -f /etc/config/vas_user ]; then
+        uci -q set vas_user.services.auto_upgrade='0' 2>/dev/null || true
+        uci -q commit vas_user 2>/dev/null || true
+    fi
+    if [ -x "$OEM_OTAPRED" ] && [ -x /bin/true ]; then
+        is_mounted "$OEM_OTAPRED" || mount --bind /bin/true "$OEM_OTAPRED" 2>/dev/null || true
+        log "Disabled Xiaomi auto-OTA (otapred/vas_user=0 + $OEM_OTAPRED guarded)"
+    fi
+}
+
+unpatch_ota() {
+    if is_mounted "$OEM_OTAPRED"; then
+        umount "$OEM_OTAPRED" 2>/dev/null || umount -l "$OEM_OTAPRED" 2>/dev/null || true
+        log "Restored stock $OEM_OTAPRED"
+    fi
+}
+
+stop_legacy_uhttpd() {
+    if [ -f "$OLD_UHTTPD_PID" ]; then
+        pid="$(cat "$OLD_UHTTPD_PID" 2>/dev/null)"
+        [ -n "$pid" ] && kill "$pid" 2>/dev/null || true
+        rm -f "$OLD_UHTTPD_PID"
+    fi
+    # Also free :8899 if an old host uhttpd is holding it
+    for p in $(pidof uhttpd 2>/dev/null); do
+        if grep -qs "8899" "/proc/$p/cmdline" 2>/dev/null; then
+            root_link="$(readlink "/proc/$p/root" 2>/dev/null || true)"
+            [ "$root_link" = "/" ] && kill "$p" 2>/dev/null || true
+        fi
+    done
+}
+
+bind_docker_sock() {
+    mkdir -p "$CHROOT_DIR/tmp/run" "$WIRO_RUN"
+    src=""
+    if [ -S /var/run/docker1.sock ]; then
+        src="/var/run/docker1.sock"
+        touch "$CHROOT_DIR/tmp/run/docker1.sock"
+        is_mounted "$CHROOT_DIR/tmp/run/docker1.sock" || mount --bind /var/run/docker1.sock "$CHROOT_DIR/tmp/run/docker1.sock"
+    elif [ -S /var/run/docker.sock ]; then
+        src="/var/run/docker.sock"
+    fi
+    if [ -n "$src" ]; then
+        cur="$(cat "$WIRO_RUN/docker_sock.src" 2>/dev/null || true)"
+        if [ "$cur" != "$src" ] || ! is_mounted "$CHROOT_DIR/tmp/run/docker.sock"; then
+            is_mounted "$CHROOT_DIR/tmp/run/docker.sock" && umount "$CHROOT_DIR/tmp/run/docker.sock" 2>/dev/null || true
+            touch "$CHROOT_DIR/tmp/run/docker.sock"
+            mount --bind "$src" "$CHROOT_DIR/tmp/run/docker.sock"
+            printf '%s\n' "$src" > "$WIRO_RUN/docker_sock.src"
+            log "Bound chroot docker.sock -> host $src"
+        fi
+    fi
+}
+
+mount_chroot() {
+    [ -x "$CHROOT_DIR/bin/sh" ] || { log "ERROR: Chroot rootfs missing at $CHROOT_DIR"; return 1; }
+    mkdir -p "$CHROOT_DIR/proc" "$CHROOT_DIR/sys" "$CHROOT_DIR/dev/pts" "$CHROOT_DIR/tmp" \
+             "$CHROOT_DIR/host/etc/config" "$CHROOT_DIR/host/tmp" "$CHROOT_DIR/host/data/wiro"
+    is_mounted "$CHROOT_DIR/tmp"              || mount -t tmpfs -o mode=1777,size=64m tmpfs "$CHROOT_DIR/tmp"
+    is_mounted "$CHROOT_DIR/proc"             || mount -t proc proc "$CHROOT_DIR/proc"
+    is_mounted "$CHROOT_DIR/sys"              || mount -t sysfs sysfs "$CHROOT_DIR/sys"
+    is_mounted "$CHROOT_DIR/dev"              || mount --bind /dev "$CHROOT_DIR/dev"
+    is_mounted "$CHROOT_DIR/dev/pts"          || mount --bind /dev/pts "$CHROOT_DIR/dev/pts"
+    is_mounted "$CHROOT_DIR/host/etc/config"  || mount --bind /etc/config "$CHROOT_DIR/host/etc/config"
+    is_mounted "$CHROOT_DIR/host/tmp"         || mount --bind /tmp "$CHROOT_DIR/host/tmp"
+    [ -d /data/wiro ] && ( is_mounted "$CHROOT_DIR/host/data/wiro" || mount --bind /data/wiro "$CHROOT_DIR/host/data/wiro" )
+    [ -f /tmp/dhcp.leases ] && ln -sf /host/tmp/dhcp.leases "$CHROOT_DIR/tmp/dhcp.leases" 2>/dev/null || true
+
+    # Bridge host Docker socket (prefer external USB/M.2 /var/run/docker1.sock when enabled, else /var/run/docker.sock), stock Docker CLI binary, and external USB mounts
+    mkdir -p "$CHROOT_DIR/tmp/run" "$CHROOT_DIR/mnt"
+    bind_docker_sock
+    if [ -x /data/docker/docker ]; then
+        mkdir -p "$CHROOT_DIR/usr/bin"
+        [ -f "$CHROOT_DIR/usr/bin/docker" ] || touch "$CHROOT_DIR/usr/bin/docker"
+        is_mounted "$CHROOT_DIR/usr/bin/docker" || mount --bind /data/docker/docker "$CHROOT_DIR/usr/bin/docker"
+    fi
+    if [ -d /mnt ]; then
+        is_mounted "$CHROOT_DIR/mnt" || mount --bind /mnt "$CHROOT_DIR/mnt"
+    fi
+    if [ -d /extdisks ]; then
+        mkdir -p "$CHROOT_DIR/extdisks"
+        is_mounted "$CHROOT_DIR/extdisks" || mount --bind /extdisks "$CHROOT_DIR/extdisks"
+    fi
+
+    # Auto-detect Xiaomi router hardware model for chroot hostname & system.board
+    hw="$(uci -q -c /usr/share/xiaoqiang get xiaoqiang_version.version.HARDWARE 2>/dev/null | tr 'a-z' 'A-Z' || true)"
+    case "$hw" in
+        RP09) model="BE7200 Pro" ;;
+        RP04) model="BE10000 Pro" ;;
+        RD08) model="BE6500 Pro" ;;
+        RD09) model="BE7000" ;;
+        RC01) model="BE10000" ;;
+        RN02) model="BE6500" ;;
+        RN04) model="全屋路由 BE3600 Pro" ;;
+        RN01) model="BE3600 Pro" ;;
+        RB06) model="AX6000" ;;
+        RA70) model="AX9000" ;;
+        *) model="${hw:+Xiaomi $hw}"; model="${model:-Xiaomi Router}" ;;
+    esac
+    printf '%s\n' "$model" > "$CHROOT_DIR/tmp/wiro_model"
+    printf '%s\n' "${hw:-UNKNOWN}" > "$CHROOT_DIR/tmp/wiro_hw"
+
+    # Sync DNS resolvers from host (with public China DNS fallback)
+    if [ -s /tmp/resolv.conf.auto ]; then
+        cp /tmp/resolv.conf.auto "$CHROOT_DIR/tmp/resolv.conf" 2>/dev/null || true
+    elif [ -s /etc/resolv.conf ]; then
+        cp /etc/resolv.conf "$CHROOT_DIR/tmp/resolv.conf" 2>/dev/null || true
+    fi
+    if ! grep -qs "^nameserver" "$CHROOT_DIR/tmp/resolv.conf" 2>/dev/null; then
+        printf "nameserver 223.5.5.5\nnameserver 119.29.29.29\n" > "$CHROOT_DIR/tmp/resolv.conf"
+    fi
+}
+
+kill_chroot_procs() {
+    if [ -f "$WIRO_RUN/bridge.pid" ]; then
+        bp="$(cat "$WIRO_RUN/bridge.pid" 2>/dev/null)"
+        [ -n "$bp" ] && kill "$bp" 2>/dev/null || true
+        rm -f "$WIRO_RUN/bridge.pid"
+    fi
+    for pf in "$CHROOT_DIR/tmp/run/uhttpd.pid" "$CHROOT_DIR/tmp/run/rpcd.pid" "$CHROOT_DIR/tmp/run/ubusd.pid" "$CHROOT_DIR/tmp/run/quickstart.pid"; do
+        if [ -f "$pf" ]; then
+            p="$(cat "$pf" 2>/dev/null)"
+            [ -n "$p" ] && kill "$p" 2>/dev/null || true
+            rm -f "$pf"
+        fi
+    done
+    # Kill any remaining process rooted inside CHROOT_DIR
+    for d in /proc/[0-9]*; do
+        [ -L "$d/root" ] || continue
+        r="$(readlink "$d/root" 2>/dev/null || true)"
+        if [ "$r" = "$CHROOT_DIR" ]; then
+            kill "$(basename "$d")" 2>/dev/null || true
+        fi
+    done
+    sleep 1
+}
+
+umount_chroot() {
+    for m in "$CHROOT_DIR/etc/config/firewall" "$CHROOT_DIR/etc/config/dhcp" \
+             "$CHROOT_DIR/extdisks" "$CHROOT_DIR/mnt" "$CHROOT_DIR/usr/bin/docker" \
+             "$CHROOT_DIR/tmp/run/docker1.sock" "$CHROOT_DIR/tmp/run/docker.sock" \
+             "$CHROOT_DIR/host/data/wiro" "$CHROOT_DIR/host/tmp" "$CHROOT_DIR/host/etc/config" \
+             "$CHROOT_DIR/dev/pts" "$CHROOT_DIR/dev" "$CHROOT_DIR/sys" "$CHROOT_DIR/proc" "$CHROOT_DIR/tmp"; do
+        if is_mounted "$m"; then
+            umount "$m" 2>/dev/null || umount -l "$m" 2>/dev/null || true
+        fi
+    done
+}
+
+start_host_bridge() {
+    mkdir -p "$WIRO_RUN"
+    if [ -f "$WIRO_RUN/bridge.pid" ] && kill -0 "$(cat "$WIRO_RUN/bridge.pid" 2>/dev/null)" 2>/dev/null; then
+        return 0
+    fi
+    (
+        REQ="$WIRO_RUN/host_cmd.req"
+        while true; do
+            if [ -f "$REQ" ]; then
+                cmd="$(cat "$REQ" 2>/dev/null | tr -d '\r\n')"
+                rm -f "$REQ"
+                case "$cmd" in
+                    wifi_reload)
+                        /sbin/wifi reload >/dev/null 2>&1 &
+                        ;;
+                    nfc_on)
+                        [ -x /usr/sbin/nfc.lua ] && /usr/sbin/nfc.lua >/dev/null 2>&1 &
+                        ;;
+                    nfc_off)
+                        [ -x /sbin/nfc ] && /sbin/nfc disable >/dev/null 2>&1
+                        ;;
+                    wiro_upgrade)
+                        if [ -f "$WIRO_RUN/upgrade.tar.gz" ]; then
+                            (
+                                sleep 1
+                                UP_TMP="/tmp/wiro_up_cfg"
+                                rm -rf "$UP_TMP" && mkdir -p "$UP_TMP"
+                                cp -a "$CHROOT_DIR/etc/config" "$UP_TMP/config" 2>/dev/null || true
+                                cp -a "$CHROOT_DIR/etc/shadow" "$UP_TMP/shadow" 2>/dev/null || true
+                                cp -a "$CHROOT_DIR/etc/openclash" "$UP_TMP/openclash" 2>/dev/null || true
+                                kill_chroot_procs
+                                umount_chroot
+                                PARENT_DIR="$(dirname "$CHROOT_DIR")"
+                                NEW_DIR="${CHROOT_DIR}.new"
+                                rm -rf "$NEW_DIR" && mkdir -p "$NEW_DIR"
+                                if tar -xzf "$WIRO_RUN/upgrade.tar.gz" -C "$NEW_DIR" --strip-components=1 2>/dev/null; then
+                                    rm -rf "$CHROOT_DIR"
+                                    mv "$NEW_DIR" "$CHROOT_DIR"
+                                    [ -d "$UP_TMP/config" ] && cp -af "$UP_TMP/config/." "$CHROOT_DIR/etc/config/" 2>/dev/null || true
+                                    [ -f "$UP_TMP/shadow" ] && cp -af "$UP_TMP/shadow" "$CHROOT_DIR/etc/shadow" 2>/dev/null || true
+                                    [ -d "$UP_TMP/openclash" ] && cp -af "$UP_TMP/openclash" "$CHROOT_DIR/etc/" 2>/dev/null || true
+                                else
+                                    rm -rf "$NEW_DIR"
+                                fi
+                                rm -rf "$UP_TMP" "$WIRO_RUN/upgrade.tar.gz"
+                                /data/wiro/bin/wiro-ctl start >/dev/null 2>&1
+                            ) </dev/null >/dev/null 2>&1 &
+                        fi
+                        ;;
+                    wiro_uninstall)
+                        (
+                            sleep 1
+                            /data/wiro/bin/wiro-ctl uninstall >/dev/null 2>&1
+                        ) </dev/null >/dev/null 2>&1 &
+                        ;;
+                esac
+            fi
+            if [ -S /var/run/docker1.sock ] && [ "$(cat "$WIRO_RUN/docker_sock.src" 2>/dev/null || true)" != "/var/run/docker1.sock" ]; then
+                bind_docker_sock >/dev/null 2>&1 || true
+            fi
+            sleep 1
+        done
+    ) </dev/null >/dev/null 2>&1 &
+    echo $! > "$WIRO_RUN/bridge.pid"
+}
+
+start_chroot() {
+    stop_legacy_uhttpd
+    # Guard against 1970 clock (prevents Go/Mihomo xhttp init panic when offline)
+    if [ "$(date +%Y 2>/dev/null || echo 1970)" -lt 2025 ] 2>/dev/null; then
+        date -s "2026-01-01 00:00:00" >/dev/null 2>&1 || true
+    fi
+    # Load stock tun.ko so iStore VPN/proxy plugins have /dev/net/tun ready
+    [ -c /dev/net/tun ] || insmod tun 2>/dev/null || true
+
+    mount_chroot || return 1
+
+    # Check if already running
+    if [ -f "$CHROOT_DIR/tmp/run/uhttpd.pid" ] && kill -0 "$(cat "$CHROOT_DIR/tmp/run/uhttpd.pid" 2>/dev/null)" 2>/dev/null; then
+        log "Wiro-OS chroot already running (uhttpd pid $(cat "$CHROOT_DIR/tmp/run/uhttpd.pid"))"
+        return 0
+    fi
+
+    /usr/sbin/chroot "$CHROOT_DIR" /usr/sbin/wiro-chroot-boot
+    sleep 2
+    if [ -f "$CHROOT_DIR/tmp/run/uhttpd.pid" ] && kill -0 "$(cat "$CHROOT_DIR/tmp/run/uhttpd.pid" 2>/dev/null)" 2>/dev/null; then
+        log "Started Wiro-OS (OpenWrt + Argon + iStore) on :${WIRO_PORT} (pid $(cat "$CHROOT_DIR/tmp/run/uhttpd.pid"))"
+        return 0
+    else
+        log "ERROR: Wiro-OS uhttpd failed to start! Check $CHROOT_DIR/tmp/log/uhttpd.log"
+        cat "$CHROOT_DIR/tmp/log/uhttpd.log" 2>/dev/null || true
+        return 1
+    fi
+}
+
+do_start() {
+    patch_dropbear
+    patch_ota
+    start_host_bridge
+    start_chroot || return 1
+    patch_nginx
+    patch_header
+    local lan_ip
+    lan_ip="$(uci -q get network.lan.ipaddr 2>/dev/null || echo 192.168.31.1)"
+    log "Wiro-OS ready! Open http://${lan_ip}:${WIRO_PORT}/ or click 'Wiro' in MiWiFi header."
+}
+
+do_stop() {
+    unpatch_header
+    unpatch_nginx
+    unpatch_ota
+    unpatch_dropbear
+    stop_legacy_uhttpd
+    kill_chroot_procs
+    umount_chroot
+    log "Wiro-OS stopped."
+}
+
+do_install() {
+    chmod +x "$WIRO_DIR/bin/wiro-ctl" 2>/dev/null || true
+    cat <<'EOF' > "$INIT_SCRIPT"
+#!/bin/sh /etc/rc.common
+START=99
+STOP=10
+
+start() {
+    [ -x /data/wiro/bin/wiro-ctl ] && /data/wiro/bin/wiro-ctl start
+}
+
+stop() {
+    [ -x /data/wiro/bin/wiro-ctl ] && /data/wiro/bin/wiro-ctl stop
+}
+
+restart() {
+    stop
+    start
+}
+EOF
+    chmod +x "$INIT_SCRIPT"
+    "$INIT_SCRIPT" enable 2>/dev/null || ln -sf ../init.d/wiro /etc/rc.d/S99wiro
+    do_start
+}
+
+do_uninstall() {
+    do_stop
+    if [ -f "$INIT_SCRIPT" ]; then
+        "$INIT_SCRIPT" disable 2>/dev/null || rm -f /etc/rc.d/S99wiro /etc/rc.d/K10wiro
+        rm -f "$INIT_SCRIPT"
+    fi
+    rm -rf "$WIRO_RUN"
+    log "Wiro-OS hooks uninstalled. To erase chroot files too, run: rm -rf $CHROOT_DIR $WIRO_DIR"
+}
+
+do_status() {
+    u_st="stopped"
+    [ -f "$CHROOT_DIR/tmp/run/uhttpd.pid" ] && kill -0 "$(cat "$CHROOT_DIR/tmp/run/uhttpd.pid" 2>/dev/null)" 2>/dev/null && u_st="running ($(cat "$CHROOT_DIR/tmp/run/uhttpd.pid"))"
+    r_st="stopped"
+    [ -f "$CHROOT_DIR/tmp/run/rpcd.pid" ] && kill -0 "$(cat "$CHROOT_DIR/tmp/run/rpcd.pid" 2>/dev/null)" 2>/dev/null && r_st="running ($(cat "$CHROOT_DIR/tmp/run/rpcd.pid"))"
+    b_st="stopped"
+    [ -f "$CHROOT_DIR/tmp/run/ubusd.pid" ] && kill -0 "$(cat "$CHROOT_DIR/tmp/run/ubusd.pid" 2>/dev/null)" 2>/dev/null && b_st="running ($(cat "$CHROOT_DIR/tmp/run/ubusd.pid"))"
+    h_st="unmounted"; is_mounted "$OEM_HEADER" && h_st="mounted"
+    echo "chroot: $CHROOT_DIR | ubusd: $b_st | rpcd: $r_st | uhttpd(:$WIRO_PORT): $u_st | header_bind: $h_st"
+}
+
+case "${1:-status}" in
+    start)      do_start ;;
+    stop)       do_stop ;;
+    restart)    do_stop; do_start ;;
+    install)    do_install ;;
+    uninstall)  do_uninstall ;;
+    status)     do_status ;;
+    enter)      mount_chroot && exec /usr/sbin/chroot "$CHROOT_DIR" /bin/sh -l ;;
+    *)
+        echo "Usage: $0 {start|stop|restart|install|uninstall|status|enter}"
+        exit 1
+        ;;
+esac

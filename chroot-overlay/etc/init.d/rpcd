@@ -1,0 +1,56 @@
+#!/bin/sh
+# Signature: orangeyoo@50848 | Version: orangeyoo@mi
+# Wiro Chroot native /etc/init.d/rpcd — handles reload/restart without procd.
+
+RPCD_PID_FILE="/tmp/run/rpcd.pid"
+UBUS_SOCK="/var/run/ubus/ubus.sock"
+
+_get_pid() {
+	local p
+	p="$(cat "$RPCD_PID_FILE" 2>/dev/null)"
+	if [ -n "$p" ] && kill -0 "$p" 2>/dev/null; then
+		echo "$p"
+		return 0
+	fi
+	return 1
+}
+
+_flush_luci() {
+	rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache/* 2>/dev/null || true
+}
+
+start() {
+	_get_pid >/dev/null && return 0
+	mkdir -p /tmp/run
+	/sbin/rpcd -s "$UBUS_SOCK" -t 30 >/dev/null 2>&1 &
+	echo "$!" > "$RPCD_PID_FILE"
+}
+
+reload() {
+	_flush_luci
+	local p
+	if p="$(_get_pid)"; then
+		kill -HUP "$p" 2>/dev/null || true
+	else
+		start
+	fi
+}
+
+restart() {
+	reload
+}
+
+stop() {
+	local p
+	if p="$(_get_pid)"; then
+		kill "$p" 2>/dev/null || true
+	fi
+	rm -f "$RPCD_PID_FILE"
+}
+
+case "$1" in
+	start) start ;;
+	stop) stop ;;
+	reload|restart) reload ;;
+	*) exit 0 ;;
+esac

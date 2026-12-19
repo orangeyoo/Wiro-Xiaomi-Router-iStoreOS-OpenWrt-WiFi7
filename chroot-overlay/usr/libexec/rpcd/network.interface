@@ -1,0 +1,33 @@
+#!/bin/sh
+# Signature: orangeyoo@50848 | Version: orangeyoo@mi
+case "$1" in
+    list)
+        printf '{"dump":{}}\n'
+        ;;
+    call)
+        case "$2" in
+            dump)
+                up="$(awk '{print int($1)}' /proc/uptime 2>/dev/null || echo 0)"
+                lan_cidr="$(ip -4 addr show br-lan 2>/dev/null | awk '/inet /{print $2; exit}')"
+                lan_ip="${lan_cidr%/*}"
+                lan_mask="${lan_cidr#*/}"; [ "$lan_mask" = "$lan_cidr" ] && lan_mask="24"
+                wan_dev="$(ip route 2>/dev/null | awk '/^default/{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}')"
+                wan_gw="$(ip route 2>/dev/null | awk '/^default/{for(i=1;i<=NF;i++) if($i=="via"){print $(i+1); exit}}')"
+                wan_cidr=""
+                [ -n "$wan_dev" ] && wan_cidr="$(ip -4 addr show "$wan_dev" 2>/dev/null | awk '/inet /{print $2; exit}')"
+                wan_ip="${wan_cidr%/*}"
+                wan_mask="${wan_cidr#*/}"; [ "$wan_mask" = "$wan_cidr" ] && wan_mask="24"
+                dns="$(awk '/^nameserver/{if(c++) printf ","; printf "\"%s\"", $2}' /tmp/resolv.conf 2>/dev/null)"
+
+                printf '{"interface":['
+                printf '{"interface":"lan","up":true,"pending":false,"available":true,"autostart":true,"uptime":%s,"l3_device":"br-lan","device":"br-lan","proto":"static","ipv4-address":[{"address":"%s","mask":%s}],"route":[],"dns-server":[%s]}' \
+                    "$up" "${lan_ip:-192.168.31.1}" "${lan_mask:-24}" "$dns"
+                if [ -n "$wan_ip" ]; then
+                    printf ',{"interface":"wan","up":true,"pending":false,"available":true,"autostart":true,"uptime":%s,"l3_device":"%s","device":"%s","proto":"dhcp","ipv4-address":[{"address":"%s","mask":%s}],"route":[{"target":"0.0.0.0","mask":0,"nexthop":"%s"}],"dns-server":[%s]}' \
+                        "$up" "$wan_dev" "$wan_dev" "$wan_ip" "${wan_mask:-24}" "${wan_gw:-0.0.0.0}" "$dns"
+                fi
+                printf ']}\n'
+                ;;
+        esac
+        ;;
+esac

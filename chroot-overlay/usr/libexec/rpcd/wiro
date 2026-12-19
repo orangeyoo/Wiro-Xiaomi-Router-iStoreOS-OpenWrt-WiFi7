@@ -1,0 +1,184 @@
+#!/bin/sh
+# Signature: orangeyoo@50848 | Version: orangeyoo@mi
+OUI_FILE="/host/data/wiro/data/oui.txt"
+NAMES_FILE="/host/data/wiro/config/names.conf"
+LEASES_FILE="/host/tmp/dhcp.leases"
+HOST_UCI="/host/etc/config"
+
+j_esc() {
+    printf '%s' "$1" | awk 'BEGIN{RS="\0";ORS=""}{gsub(/\\/,"\\\\");gsub(/"/,"\\\"");gsub(/\r/,"");gsub(/\n/,"\\n");print}'
+}
+
+case "$1" in
+    list)
+        printf '{"thermal":{},"flash":{},"led_nfc":{},"set_led":{"mode":"str"},"set_nfc":{"enable":"str"},"clients":{},"rename_client":{"mac":"str","name":"str"},"wifi":{},"set_roaming":{"k":"str","v":"str"},"iptables":{}}\n'
+        ;;
+    call)
+        case "$2" in
+            thermal)
+                printf '{"zones":['
+                first=1
+                for z in /sys/class/thermal/thermal_zone*; do
+                    [ -r "$z/temp" ] || continue
+                    tv="$(cat "$z/temp" 2>/dev/null | tr -d '\r\n')"
+                    tn="$(cat "$z/type" 2>/dev/null | tr -d '\r\n')"
+                    [ -n "$tv" ] || continue
+                    [ "$first" = "0" ] && printf ','
+                    first=0
+                    printf '{"name":"%s","mc":%s}' "$(j_esc "$tn")" "$tv"
+                done
+                printf ']}\n'
+                ;;
+            flash)
+                printf '{"ubi":['
+                first=1
+                for u in /sys/class/ubi/ubi[0-9]*; do
+                    [ -d "$u" ] || continue
+                    bn="$(basename "$u")"
+                    case "$bn" in *_*) continue ;; esac
+                    bad="$(cat "$u/bad_peb_count" 2>/dev/null || echo 0)"
+                    ec="$(cat "$u/max_ec" 2>/dev/null || echo 0)"
+                    tot="$(cat "$u/total_eraseblocks" 2>/dev/null || echo 0)"
+                    avail="$(cat "$u/avail_eraseblocks" 2>/dev/null || echo 0)"
+                    leb="$(cat "$u/eraseblock_size" 2>/dev/null || echo 0)"
+                    page="$(cat "$u/min_io_size" 2>/dev/null || echo 0)"
+                    [ "$first" = "0" ] && printf ','
+                    first=0
+                    printf '{"dev":"%s","bad_pebs":%s,"max_ec":%s,"total_lebs":%s,"avail_lebs":%s,"leb":%s,"page":%s}' \
+                        "$bn" "$bad" "$ec" "$tot" "$avail" "$leb" "$page"
+                done
+                printf '],"mtd":['
+                awk 'NR>1 { dev=$1; sub(/:$/,"",dev); name=$4; gsub(/^"|"$/,"",name); if (c++) printf ","; printf "{\"dev\":\"%s\",\"size_hex\":\"0x%s\",\"erase_hex\":\"0x%s\",\"name\":\"%s\"}", dev, $2, $3, name }' /proc/mtd 2>/dev/null
+                printf '],"mounts":['
+                df -Pk / /tmp /host/data/wiro 2>/dev/null | awk 'NR>1 { if (seen[$6]++) next; if (c++) printf ","; printf "{\"fs\":\"%s\",\"total_kb\":%s,\"used_kb\":%s,\"avail_kb\":%s,\"pct\":\"%s\",\"mount\":\"%s\"}", $1, $2+0, $3+0, $4+0, $5, $6 }'
+                printf ']}\n'
+                ;;
+            led_nfc)
+                b="$(cat /sys/class/leds/rgb/brightness 2>/dev/null | tr -d '\r\n' || echo 0)"
+                nfc="$(uci -q -c "$HOST_UCI" get nfc.nfc.nfc_enable 2>/dev/null || echo 0)"
+                mode="custom"
+                case "$b" in 0) mode="off" ;; 4278190080) mode="blue" ;; 16711680) mode="orange" ;; 4294901760) mode="both" ;; esac
+                printf '{"brightness":"%s","mode":"%s","nfc_enable":"%s"}\n' "$b" "$mode" "$nfc"
+                ;;
+            set_led)
+                read -r input
+                mode="$(printf '%s' "$input" | sed -n 's/.*"mode"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
+                val=""
+                case "$mode" in blue) val="4278190080" ;; orange) val="16711680" ;; both) val="4294901760" ;; off) val="0" ;; esac
+                if [ -n "$val" ] && [ -w /sys/class/leds/rgb/brightness ]; then
+                    printf '%s' "$val" > /sys/class/leds/rgb/brightness
+                    printf '{"ok":true,"mode":"%s","brightness":"%s"}\n' "$mode" "$val"
+                else
+                    printf '{"ok":false,"error":"invalid mode or not writable"}\n'
+                fi
+                ;;
+            set_nfc)
+                read -r input
+                en="$(printf '%s' "$input" | sed -n 's/.*"enable"[[:space:]]*:[[:space:]]*"\([01]\)".*/\1/p')"
+                if [ -n "$en" ]; then
+                    uci -c "$HOST_UCI" set "nfc.nfc.nfc_enable=${en}" 2>/dev/null || true
+                    uci -c "$HOST_UCI" commit nfc 2>/dev/null || true
+                    mkdir -p /host/tmp/wiro
+                    [ "$en" = "1" ] && echo "nfc_on" > /host/tmp/wiro/host_cmd.req || echo "nfc_off" > /host/tmp/wiro/host_cmd.req
+                    printf '{"ok":true,"nfc_enable":"%s"}\n' "$en"
+                else
+                    printf '{"ok":false,"error":"invalid enable"}\n'
+                fi
+                ;;
+            clients)
+                awk -v oui_file="$OUI_FILE" -v names_file="$NAMES_FILE" -v leases_file="$LEASES_FILE" '
+                function jesc(s){ gsub(/\\/,"\\\\",s); gsub(/"/,"\\\"",s); gsub(/\r/,"",s); gsub(/\n/,"",s); return s }
+                BEGIN {
+                    while ((getline l < oui_file) > 0) { t=index(l,"\t"); if(t>0){ k=toupper(substr(l,1,t-1)); v=substr(l,t+1); sub(/\r$/,"",v); oui[k]=v } }
+                    close(oui_file)
+                    while ((getline l < names_file) > 0) { if(l~/^#/||l=="") continue; e=index(l,"="); if(e>0){ k=toupper(substr(l,1,e-1)); v=substr(l,e+1); sub(/\r$/,"",v); cname[k]=v } }
+                    close(names_file)
+                    while ((getline l < leases_file) > 0) { n=split(l,f,/[ \t]+/); if(n>=4 && f[4]!="*") lhost[toupper(f[2])]=f[4] }
+                    close(leases_file)
+                    printf "{\"clients\":["; first=1
+                }
+                NR>1 && $3!="0x0" && $4!="00:00:00:00:00:00" {
+                    ip=$1; fl=$3; mac=toupper($4); dev=$6
+                    if (seen[mac]++) next
+                    p=mac; gsub(/:/,"",p); p=substr(p,1,6)
+                    v=(p in oui)?oui[p]:"未知厂商"
+                    h=(mac in lhost)?lhost[mac]:""
+                    a=(mac in cname)?cname[mac]:""
+                    on=(fl=="0x2"||fl=="0x6")?1:0
+                    if (!first) printf ","; first=0
+                    printf "{\"ip\":\"%s\",\"mac\":\"%s\",\"dev\":\"%s\",\"vendor\":\"%s\",\"hostname\":\"%s\",\"alias\":\"%s\",\"online\":%d}", jesc(ip),jesc(mac),jesc(dev),jesc(v),jesc(h),jesc(a),on
+                }
+                END { printf "]}\n" }
+                ' /proc/net/arp 2>/dev/null
+                ;;
+            rename_client)
+                read -r input
+                mac="$(printf '%s' "$input" | sed -n 's/.*"mac"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | tr 'a-f' 'A-F')"
+                name="$(printf '%s' "$input" | sed -n 's/.*"name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | tr -d '\r\n=' | cut -c1-64)"
+                if printf '%s' "$mac" | grep -qE '^([0-9A-F]{2}:){5}[0-9A-F]{2}$'; then
+                    mkdir -p "$(dirname "$NAMES_FILE")"; touch "$NAMES_FILE"
+                    grep -viE "^${mac}=" "$NAMES_FILE" > "${NAMES_FILE}.tmp" 2>/dev/null || true
+                    [ -n "$name" ] && printf '%s=%s\n' "$mac" "$name" >> "${NAMES_FILE}.tmp"
+                    mv "${NAMES_FILE}.tmp" "$NAMES_FILE"
+                    printf '{"ok":true,"mac":"%s","alias":"%s"}\n' "$mac" "$(j_esc "$name")"
+                else
+                    printf '{"ok":false,"error":"invalid mac"}\n'
+                fi
+                ;;
+            wifi)
+                printf '{"radios":['
+                uci -q -c "$HOST_UCI" show wireless 2>/dev/null | awk '
+                function jesc(s){ gsub(/\\/,"\\\\",s); gsub(/"/,"\\\"",s); return s }
+                function stripq(s){ q=sprintf("%c",39); gsub("^"q"|"q"$","",s); return s }
+                /^wireless\.[^.=]+=wifi-device$/ { split($0,a,"."); split(a[2],b,"="); devs[++nd]=b[1] }
+                /^wireless\.[^.=]+\.[^=]+=/ { split($0,a,"."); sec=a[2]; rest=substr($0,length("wireless." sec ".")+1); eq=index(rest,"="); val[sec,substr(rest,1,eq-1)]=stripq(substr(rest,eq+1)) }
+                END {
+                    for(i=1;i<=nd;i++){
+                        d=devs[i]; if(i>1) printf ","
+                        b=val[d,"band"]; if(b=="") b=(d=="wifi0"?"2.4GHz":(d=="wifi1"?"5GHz":"Wi-Fi"))
+                        printf "{\"id\":\"%s\",\"band\":\"%s\",\"channel\":\"%s\",\"htmode\":\"%s\",\"txpwr\":\"%s\",\"country\":\"%s\"}", jesc(d),jesc(b),jesc(val[d,"channel"]),jesc(val[d,"htmode"]),jesc(val[d,"txpwr"]),jesc(val[d,"country"])
+                    }
+                }'
+                printf '],"ifaces":['
+                uci -q -c "$HOST_UCI" show wireless 2>/dev/null | awk '
+                function jesc(s){ gsub(/\\/,"\\\\",s); gsub(/"/,"\\\"",s); return s }
+                function stripq(s){ q=sprintf("%c",39); gsub("^"q"|"q"$","",s); return s }
+                /^wireless\.[^.=]+=wifi-iface$/ { split($0,a,"."); split(a[2],b,"="); ifs[++ni]=b[1] }
+                /^wireless\.[^.=]+\.[^=]+=/ { split($0,a,"."); sec=a[2]; rest=substr($0,length("wireless." sec ".")+1); eq=index(rest,"="); val[sec,substr(rest,1,eq-1)]=stripq(substr(rest,eq+1)) }
+                END {
+                    c=0
+                    for(i=1;i<=ni;i++){
+                        s=ifs[i]; if(val[s,"ssid"]=="") continue
+                        if(c++) printf ","
+                        printf "{\"id\":\"%s\",\"device\":\"%s\",\"ssid\":\"%s\",\"mode\":\"%s\",\"encryption\":\"%s\",\"disabled\":\"%s\",\"k\":\"%s\",\"v\":\"%s\",\"r\":\"%s\"}", jesc(s),jesc(val[s,"device"]),jesc(val[s,"ssid"]),jesc(val[s,"mode"]),jesc(val[s,"encryption"]),jesc(val[s,"disabled"]),jesc(val[s,"ieee80211k"]),jesc(val[s,"ieee80211v"]),jesc(val[s,"ieee80211r"])
+                    }
+                }'
+                printf ']}\n'
+                ;;
+            set_roaming)
+                read -r input
+                k="$(printf '%s' "$input" | sed -n 's/.*"k"[[:space:]]*:[[:space:]]*"\([01]\)".*/\1/p')"
+                v="$(printf '%s' "$input" | sed -n 's/.*"v"[[:space:]]*:[[:space:]]*"\([01]\)".*/\1/p')"
+                if [ -n "$k" ] && [ -n "$v" ]; then
+                    for sec in $(uci -q -c "$HOST_UCI" show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-iface$/\1/p'); do
+                        [ "$(uci -q -c "$HOST_UCI" get wireless.${sec}.mode)" = "ap" ] || continue
+                        uci -c "$HOST_UCI" set "wireless.${sec}.ieee80211k=${k}" 2>/dev/null || true
+                        uci -c "$HOST_UCI" set "wireless.${sec}.ieee80211v=${v}" 2>/dev/null || true
+                    done
+                    uci -c "$HOST_UCI" commit wireless 2>/dev/null || true
+                    mkdir -p /host/tmp/wiro
+                    echo "wifi_reload" > /host/tmp/wiro/host_cmd.req
+                    printf '{"ok":true,"k":"%s","v":"%s","msg":"已写入小米原厂无线配置，正在通知小米宿主机平滑重载 Wi-Fi"}\n' "$k" "$v"
+                else
+                    printf '{"ok":false,"error":"invalid k/v"}\n'
+                fi
+                ;;
+            iptables)
+                IPT="$(command -v iptables-legacy 2>/dev/null || command -v iptables 2>/dev/null || echo iptables)"
+                f_out="$("$IPT" -L -n -v 2>&1 || true)"
+                n_out="$("$IPT" -t nat -L -n -v 2>&1 || true)"
+                printf '{"filter":"%s","nat":"%s"}\n' "$(j_esc "$f_out")" "$(j_esc "$n_out")"
+                ;;
+        esac
+        ;;
+esac

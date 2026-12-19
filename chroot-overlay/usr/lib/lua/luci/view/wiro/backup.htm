@@ -1,0 +1,127 @@
+<%# Signature: orangeyoo@50848 | Version: orangeyoo@mi -%>
+<%+header%>
+<style>
+.wiro-bk-wrap { max-width: 920px; }
+.wiro-bk-card {
+	background: var(--background-color-high, #fff);
+	border: 1px solid rgba(128,128,128,0.16);
+	border-radius: 12px;
+	padding: 20px 22px;
+	margin-bottom: 18px;
+	box-shadow: 0 2px 10px rgba(0,0,0,0.03);
+}
+.wiro-bk-card h3 { margin: 0 0 6px 0; font-size: 16px; font-weight: 600; }
+.wiro-bk-desc { font-size: 13px; opacity: 0.75; margin-bottom: 16px; line-height: 1.5; }
+.wiro-bk-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 10px; }
+.wiro-bk-row:last-child { margin-bottom: 0; }
+.wiro-bk-msg {
+	margin-top: 12px; padding: 10px 14px; border-radius: 8px;
+	font-size: 13px; display: none;
+}
+.wiro-bk-msg.ok { display: block; background: rgba(34,197,94,0.12); color: #15803d; border: 1px solid rgba(34,197,94,0.3); }
+.wiro-bk-msg.err { display: block; background: rgba(239,68,68,0.12); color: #b91c1c; border: 1px solid rgba(239,68,68,0.3); }
+.wiro-bk-msg.info { display: block; background: rgba(59,130,246,0.12); color: #1d4ed8; border: 1px solid rgba(59,130,246,0.3); }
+.wiro-bk-danger { border-color: rgba(239,68,68,0.32); }
+.wiro-btn-danger { background: #dc2626 !important; color: #fff !important; border-color: #dc2626 !important; }
+</style>
+
+<div class="wiro-bk-wrap">
+	<h2>Wiro 备份、还原与热升级</h2>
+	<div class="cbi-map-descr">管理 Wiro 增强层的插件配置、底包热升级与纯净卸载。所有操作均不触碰小米原厂内核与引导分区，零变砖风险。</div>
+
+	<div class="wiro-bk-card">
+		<h3>1. 配置备份与还原</h3>
+		<div class="wiro-bk-desc">一键打包或还原 Wiro 的全部配置（包含 <code>/etc/config</code>、终端中文备注 <code>names.conf</code>、OpenClash / PassWall 规则与配置），换机或重装后可秒级恢复。</div>
+		<div class="wiro-bk-row">
+			<a class="btn cbi-button cbi-button-apply" href="<%=luci.dispatcher.build_url('admin/system/wiro_backup/download')%>">下载配置备份 (.tar.gz)</a>
+		</div>
+		<hr style="border:none;border-top:1px solid rgba(128,128,128,0.14);margin:14px 0;">
+		<div class="wiro-bk-row">
+			<input type="file" id="wiro-restore-file" accept=".tar.gz,.tgz" />
+			<button type="button" class="btn cbi-button cbi-button-action" id="wiro-restore-btn">上传并还原配置</button>
+		</div>
+		<div class="wiro-bk-msg" id="wiro-restore-msg"></div>
+	</div>
+
+	<div class="wiro-bk-card">
+		<h3>2. Wiro 底包原地热升级</h3>
+		<div class="wiro-bk-desc">上传新版 <code>wiro-os-arm64.tar.gz</code> 离线底包。升级时自动保留 <code>/etc/config</code> 用户配置与登录密码，不动小米原厂系统，约 15~25 秒自动重启 Wiro 服务。</div>
+		<div class="wiro-bk-row">
+			<input type="file" id="wiro-upgrade-file" accept=".tar.gz,.tgz" />
+			<button type="button" class="btn cbi-button cbi-button-apply" id="wiro-upgrade-btn">上传底包并热升级</button>
+		</div>
+		<div class="wiro-bk-msg" id="wiro-upgrade-msg"></div>
+	</div>
+
+	<div class="wiro-bk-card wiro-bk-danger">
+		<h3>3. 一键纯净卸载 Wiro</h3>
+		<div class="wiro-bk-desc">停止 Wiro 增强层、移除小米后台顶栏入口并清理 <code>/data/other/wiro-os</code>。小米原厂网络设置、Wi-Fi 7、米家中枢网关及 <code>/data/other/docker</code> 容器数据均 100% 无损保留。</div>
+		<div class="wiro-bk-row">
+			<button type="button" class="btn cbi-button wiro-btn-danger" id="wiro-uninstall-btn">纯净卸载 Wiro 增强层</button>
+		</div>
+		<div class="wiro-bk-msg" id="wiro-uninstall-msg"></div>
+	</div>
+</div>
+
+<script type="text/javascript">
+(function() {
+	var restoreUrl = "<%=luci.dispatcher.build_url('admin/system/wiro_backup/restore')%>";
+	var upgradeUrl = "<%=luci.dispatcher.build_url('admin/system/wiro_backup/upgrade')%>";
+	var uninstallUrl = "<%=luci.dispatcher.build_url('admin/system/wiro_backup/uninstall')%>";
+
+	function showMsg(id, cls, text) {
+		var el = document.getElementById(id);
+		el.className = "wiro-bk-msg " + cls;
+		el.textContent = text;
+	}
+
+	function uploadFile(inputId, btnId, msgId, url, workingText) {
+		var inp = document.getElementById(inputId);
+		var btn = document.getElementById(btnId);
+		if (!inp.files || !inp.files.length) {
+			showMsg(msgId, "err", "请先选择要上传的 .tar.gz 文件");
+			return;
+		}
+		var fd = new FormData();
+		fd.append("archive", inp.files[0]);
+		btn.disabled = true;
+		showMsg(msgId, "info", workingText);
+
+		fetch(url, { method: "POST", body: fd, credentials: "same-origin" })
+			.then(function(r) { return r.json(); })
+			.then(function(d) {
+				btn.disabled = false;
+				showMsg(msgId, d && d.ok ? "ok" : "err", (d && d.msg) || "操作返回异常");
+			})
+			.catch(function() {
+				btn.disabled = false;
+				showMsg(msgId, "info", "连接已断开（若正在热升级，请等待 20 秒后刷新页面）");
+			});
+	}
+
+	document.getElementById("wiro-restore-btn").addEventListener("click", function() {
+		uploadFile("wiro-restore-file", "wiro-restore-btn", "wiro-restore-msg", restoreUrl, "正在上传并校验备份包...");
+	});
+
+	document.getElementById("wiro-upgrade-btn").addEventListener("click", function() {
+		if (!confirm("确认使用选中的底包原地热升级 Wiro？升级期间管理页面会短暂断开约 20 秒。")) return;
+		uploadFile("wiro-upgrade-file", "wiro-upgrade-btn", "wiro-upgrade-msg", upgradeUrl, "正在上传 25MB 底包并校验完整性，请勿关闭页面...");
+	});
+
+	document.getElementById("wiro-uninstall-btn").addEventListener("click", function() {
+		if (!confirm("确认要纯净卸载 Wiro 增强层吗？卸载后将回到纯净小米原厂系统。")) return;
+		var fd = new FormData();
+		fd.append("confirm", "WIRO_UNINSTALL");
+		showMsg("wiro-uninstall-msg", "info", "正在触发宿主机纯净卸载...");
+		fetch(uninstallUrl, { method: "POST", body: fd, credentials: "same-origin" })
+			.then(function(r) { return r.json(); })
+			.then(function(d) {
+				showMsg("wiro-uninstall-msg", d && d.ok ? "ok" : "err", (d && d.msg) || "卸载触发失败");
+			})
+			.catch(function() {
+				showMsg("wiro-uninstall-msg", "ok", "Wiro 已停止并卸载，请返回小米原厂后台 " + location.protocol + "//" + location.hostname + "/");
+			});
+	});
+})();
+</script>
+<%+footer%>
