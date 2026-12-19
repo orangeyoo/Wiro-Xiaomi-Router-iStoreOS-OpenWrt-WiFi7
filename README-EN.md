@@ -5,8 +5,8 @@
 <h1 align="center">Wiro Xiaomi · Native OpenWrt / iStoreOS Overlay for Xiaomi Wi-Fi 7 Routers</h1>
 
 <p align="center">
-  <b>No Disassembly · No TTL · No Kernel Replacement · 100% Stock Wi-Fi 7 Hardware Acceleration & MiHome Hub Preserved</b><br>
-  Full OpenWrt 23.05 + Argon Theme + Official iStore App Store + Docker running natively inside Xiaomi MiWiFi ARM64 routers
+  <b>Industry-First Deep Adaptation for Xiaomi Proprietary Closed-Source Drivers (Wi-Fi 7 · Hardware Offload · 802.11k/v · LED/NFC · MiHome Hub)</b><br>
+  No Disassembly · No TTL · Full OpenWrt 23.05 + Argon Theme + Official iStore + Docker natively integrated with Xiaomi stock drivers
 </p>
 
 <p align="center">
@@ -58,7 +58,7 @@
 | ![One-Click Flasher](docs/images/oneclick-ui.png) | ![One-Click Rescue](docs/images/rescue-ui.png) |
 
 ## Highlights
-- **Zero Stock Regression**: Stock Wi-Fi 7 drivers, hardware acceleration, official Mesh, and MiHome Hub remain untouched. Reversible auto-OTA blocker prevents silent stock updates from wiping SSH.
+- **Deep Adaptation for Xiaomi Closed-Source Drivers (Unique Advantage)**: Unlike generic side-loaded plugins that ignore Xiaomi's proprietary stack, Wiro Xiaomi directly adapts to Xiaomi's closed-source Wi-Fi 7 wireless drivers, PPE/NSS hardware offload, 802.11k/v roaming controls, LED/NFC hardware, external Docker daemon, and MiHome Hub (`miot_central`) — keeping full stock wireless performance while unlocking OpenWrt/iStoreOS.
 - **Native iStore & Plugin Ecosystem**: Chroot-native `tasks` runner + `rpcd` SIGHUP ACL hot-reload + automatic LuCI `sessionStorage` menu sync — plugins installed via iStore or `opkg` (OpenClash, Lucky, DDNS-GO, etc.) appear in the sidebar immediately on refresh.
 - **External USB / M.2 Docker Priority**: Automatically binds to Xiaomi's external Docker daemon (`docker1.sock`) when an external drive is attached.
 - **Custom Gateway IP Support**: Listens on `0.0.0.0:8899` and dynamically follows any custom router LAN IP (not hardcoded to `192.168.31.1`).
