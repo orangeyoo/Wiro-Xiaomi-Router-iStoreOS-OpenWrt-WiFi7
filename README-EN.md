@@ -51,7 +51,7 @@
 | :---: | :---: |
 | ![Wiro Wi-Fi Roaming](docs/images/wiro-wifi.png) | ![Wiro Backup & Upgrade](docs/images/wiro-backup.png) |
 
-### Companion Desktop Tools (Closed-Source Binaries in Releases)
+### Companion Desktop Tools (Sponsor-Supported Binaries in Releases)
 
 | Wiro-Xiaomi One-Click Flasher | Wiro-Xiaomi One-Click TFTP Rescue |
 | :---: | :---: |
@@ -64,9 +64,9 @@
 - **Custom Gateway IP Support**: Listens on `0.0.0.0:8899` and dynamically follows any custom router LAN IP (not hardcoded to `192.168.31.1`).
 - **One-Click Clean Uninstall**: Built-in **System → Backup & Upgrade** page supports config backup/restore, hot upgrades, and clean revert to 100% stock MiWiFi UI.
 
-## Open-Source Scope
-- **Open-Source (GPL-3.0)** in this repository: `payload/bin/wiro-ctl`, `chroot-overlay/` (all custom LuCI views, rpcd backends, chroot init scripts, Argon enhancements), `payload/data/oui.txt`, and `wiro-os-arm64.tar.gz` in Releases.
-- **Closed-Source Commercial Tools** (binaries provided in Releases, source NOT open-sourced): **`Wiro-xiaomi一键刷机`** (One-Click Flasher) and **`Wiro-xiaomi一键救砖`** (One-Click TFTP/DHCP Rescue). License keys are available at [Sponsor Shop](https://wzyp.cn/shop/155QK568).
+## Open-Source & Sponsor Development
+- **Open-Source (GPL-3.0)** in this repository: `payload/bin/wiro-ctl`, `chroot-overlay/` (all custom LuCI views, rpcd backends, chroot init scripts, Argon enhancements), `payload/data/oui.txt`, and `wiro-os-arm64.tar.gz` in Releases — 100% free to use and deploy manually.
+- **Sponsor-Supported Companion Tools** (binaries provided in Releases, source not public): **`Wiro-xiaomi一键刷机`** (One-Click Flasher) and **`Wiro-xiaomi一键救砖`** (One-Click TFTP/DHCP Rescue). Sponsoring development helps cover ongoing hardware, server, and AI development token costs, and grants access to the member support group plus early-access firmware releases (2 versions ahead of the public repo). Sponsor keys: [Sponsor Shop](https://wzyp.cn/shop/155QK568).
 
 ## Community
 Author: **Orangeyoo** · QQ: **50848** · Member Group: **1061612207**

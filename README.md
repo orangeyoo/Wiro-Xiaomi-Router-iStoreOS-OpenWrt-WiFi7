@@ -21,7 +21,7 @@
   <img src="https://img.shields.io/badge/架构-ARM64_(aarch64)-6366f1" alt="ARM64">
   <img src="https://img.shields.io/badge/系统底座-OpenWrt_23.05_%2B_iStoreOS-0284c7" alt="iStoreOS">
   <img src="https://img.shields.io/badge/原厂驱动-Wi--Fi_7_%2B_米家中枢保留-16a34a" alt="保留原厂驱动">
-  <a href="ATTRIBUTION.md"><img src="https://img.shields.io/badge/协议-GPL--3.0_(工具闭源)-f59e0b" alt="许可证"></a>
+  <a href="ATTRIBUTION.md"><img src="https://img.shields.io/badge/协议-GPL--3.0_(工具赞助开发)-f59e0b" alt="许可证"></a>
 </p>
 
 <p align="center">
@@ -39,7 +39,7 @@
 
 ---
 
-> **30 秒参数速览（Wiro Xiaomi · 最新版 v1.0.5 · 2026-12-19）**：面向**小米 64 位 ARM64（aarch64）大闪存 Wi-Fi 7 / 旗舰路由器**的原生融合 **iStoreOS / OpenWrt 23.05** 扩展系统。无需拆机、无需接 TTL、无需解锁 Bootloader、**不替换小米官方内核与无线驱动**，100% 保留小米原厂 **PPE/NSS 硬件加速、Wi-Fi 7 MLO、米家智能中枢网关（`miot_central`）与原厂 Mesh**；同时在 `:8899` 端口运行完整独立的 **OpenWrt 23.05 + Argon 主题 + 官方 iStore 应用商店 + Docker（自动优先外接 USB/M.2 硬盘）**，并在小米原厂后台顶栏无痕嵌入渐变 **「Wiro」** 快捷入口。支持 **802.11k/v 无线漫游开关、40,000+ 离线终端品牌识别、闪存健康度监测、自动屏蔽小米后台静默 OTA 升级、配置备份还原与一键纯净卸载**。普通用户可使用配套闭源收费工具 **Wiro-xiaomi一键刷机** 3 分钟全自动完成（含软固化）；极客玩家可直接基于本仓库开源代码与 `wiro-os-arm64.tar.gz` 手动部署。
+> **30 秒参数速览（Wiro Xiaomi · 最新版 v1.0.5 · 2026-12-19）**：面向**小米 64 位 ARM64（aarch64）大闪存 Wi-Fi 7 / 旗舰路由器**的原生融合 **iStoreOS / OpenWrt 23.05** 扩展系统。无需拆机、无需接 TTL、无需解锁 Bootloader、**不替换小米官方内核与无线驱动**，100% 保留小米原厂 **PPE/NSS 硬件加速、Wi-Fi 7 MLO、米家智能中枢网关（`miot_central`）与原厂 Mesh**；同时在 `:8899` 端口运行完整独立的 **OpenWrt 23.05 + Argon 主题 + 官方 iStore 应用商店 + Docker（自动优先外接 USB/M.2 硬盘）**，并在小米原厂后台顶栏无痕嵌入渐变 **「Wiro」** 快捷入口。支持 **802.11k/v 无线漫游开关、40,000+ 离线终端品牌识别、闪存健康度监测、自动屏蔽小米后台静默 OTA 升级、配置备份还原与一键纯净卸载**。核心系统与底层脚本完全免费开源，极客玩家可直接手动免费部署；希望省时省力、支持项目长期迭代的朋友，欢迎通过**赞助开发**使用 **Wiro-xiaomi一键刷机** 3 分钟全自动完成（含软固化、会员群答疑及抢先 2 个版本的一手固件更新）。
 
 ---
 
@@ -77,7 +77,7 @@
 | :---: | :---: |
 | ![Wiro 无线漫游配置](docs/images/wiro-wifi.png) | ![Wiro 备份还原与热升级](docs/images/wiro-backup.png) |
 
-### 配套桌面工具（闭源收费成品 · Releases 下载）
+### 配套桌面工具（赞助开发 · Releases 下载）
 
 | Wiro-xiaomi 一键刷机（3~5 分钟全自动） | Wiro-xiaomi 一键救砖（官方协议防呆救砖） |
 | :---: | :---: |
@@ -108,11 +108,19 @@
 
 ## 两种安装方式
 
-### 方式一：使用「Wiro-xiaomi一键刷机」（推荐普通用户 · 闭源收费）
+### 方式一：使用「Wiro-xiaomi一键刷机」（推荐普通用户 · 赞助开发）
 
-适合不想折腾命令行、不想查固件漏洞的用户，全程图形化引导、3~5 分钟自动完成：
+> **为什么需要赞助开发？**
+> 持续适配新机型、排查深层驱动兼容与维护图形化零门槛工具，长期消耗大量的真机测试设备、服务器与 AI 研发 Token 成本。为了让 Wiro 项目能够更长久、稳定地持续更新，配套的一键刷机工具采用**自愿赞助开发**模式。
+>
+> **赞助会员权益**：
+> - **省心省力**：获取一键刷机激活密钥，全程图形化引导、3~5 分钟自动搞定，无需折腾命令行；
+> - **抢先更新**：会员群内长期提供**领先开源仓库 2 个版本**的第一手固件与新特性更新；
+> - **及时答疑**：加入专属赞助会员群（`1061612207`），遇到问题可获作者与群友及时解答。
+>
+> 💡 **完全自愿**：不想赞助也完全没关系，本项目核心系统坚持免费开源，有动手能力的朋友可以直接看下方「方式二」免费手动部署。
 
-1. 前往 [Releases 最新版](../../releases/latest) 下载 `Wiro-xiaomi一键刷机.zip` 并解压，在 [赞助会员商店](https://wzyp.cn/shop/155QK568) 获取激活密钥。
+1. 前往 [Releases 最新版](../../releases/latest) 下载 `Wiro-xiaomi一键刷机.zip` 并解压，在 [赞助会员商店](https://wzyp.cn/shop/155QK568) 支持开发并获取激活密钥。
 2. 电脑用网线直连小米路由器 LAN 口，右键**以管理员身份运行** `Wiro-xiaomi一键刷机.exe`。
 3. 填入 **激活密钥** 和 **路由器后台管理密码**（如改过内网网段，在下方「高级设置」填入实际地址），点击 **「开始刷机」** 即可全自动完成：开启 SSH → 配置软固化 → 部署 Wiro iStoreOS → 自动验证。
 
@@ -167,8 +175,8 @@
   - `chroot-overlay/`：Wiro iStoreOS 全部定制 LuCI 页面、rpcd 后端、原生 `tasks`/`rpcd` 守护脚本与 Argon 主题增强
   - `payload/data/oui.txt`：离线终端 OUI 厂商库
   - Release 附带的 `wiro-os-arm64.tar.gz` 开源系统底包
-- **闭源收费部分（不在本仓库开源）**：
-  - **`Wiro-xiaomi一键刷机`**（自动开 SSH、双通道软固化、云端签名下发与全自动部署）
+- **赞助开发配套工具（非开源，提供成品下载）**：
+  - **`Wiro-xiaomi一键刷机`**（自动开 SSH、双通道软固化与全自动部署，赞助开发用于分摊持续研发、真机与 AI Token 成本，同时享会员群答疑及领先开源 2 个版本的抢先固件）
   - **`Wiro-xiaomi一键救砖`**（官方 DHCP + TFTP 协议全自动防呆救砖工具）
 
 完整开源协议与致谢详见 [ATTRIBUTION.md](ATTRIBUTION.md) 与 [LICENSE](LICENSE)。

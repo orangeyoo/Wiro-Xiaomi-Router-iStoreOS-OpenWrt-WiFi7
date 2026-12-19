@@ -4,8 +4,8 @@
 
 1. **开源部分（GPL-3.0）**：
    - 本仓库内的全部代码与配置文件（包括 `payload/bin/wiro-ctl`、`payload/config/`、`payload/data/oui.txt`、`chroot-overlay/`）以及 Release 中发布的 `wiro-os-arm64.tar.gz` 底包，均遵循 **GNU General Public License v3.0 (GPL-3.0)** 开源协议。
-2. **闭源商业工具（不在本仓库开源）**：
-   - **`Wiro-xiaomi一键刷机`** 与 **`Wiro-xiaomi一键救砖`** 为作者独立开发的闭源商业软件，仅在 Releases 中提供编译后的可执行程序，不开放源代码，未经授权禁止反编译、二次打包或商业分发。
+2. **赞助开发配套工具（非开源）**：
+   - **`Wiro-xiaomi一键刷机`** 与 **`Wiro-xiaomi一键救砖`** 为作者独立开发的赞助支持工具（仅在 Releases 中提供成品程序），所得赞助用于覆盖长期研发、真机采购与 AI Token 消耗，保障项目长久更新；未经授权禁止反编译、二次打包或倒卖分发。不想赞助的用户可免费使用本仓库的全部开源代码与底包。
 
 ## 致谢
 
