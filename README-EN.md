@@ -39,6 +39,24 @@
 | **Xiaomi BE10000** | `RC01` | ARM64 (`aarch64`) | `/data/other` + USB | Supported (10G/2.5G Auto-Detect) |
 | **Xiaomi BE7000** | `RD09` | ARM64 (`aarch64`) | `/data/other` + USB | Supported |
 
+## Screenshots
+
+### Wiro iStoreOS Web UI (`:8899`)
+
+| Dashboard & Default Password Alert | Official iStore App Store |
+| :---: | :---: |
+| ![Wiro Dashboard](docs/images/wiro-dashboard.png) | ![Wiro iStore](docs/images/wiro-istore.png) |
+
+| 802.11k/v Wi-Fi Roaming (Instant Toggle) | Backup, Hot Upgrade & Clean Uninstall |
+| :---: | :---: |
+| ![Wiro Wi-Fi Roaming](docs/images/wiro-wifi.png) | ![Wiro Backup & Upgrade](docs/images/wiro-backup.png) |
+
+### Companion Desktop Tools (Closed-Source Binaries in Releases)
+
+| Wiro-Xiaomi One-Click Flasher | Wiro-Xiaomi One-Click TFTP Rescue |
+| :---: | :---: |
+| ![One-Click Flasher](docs/images/oneclick-ui.png) | ![One-Click Rescue](docs/images/rescue-ui.png) |
+
 ## Highlights
 - **Zero Stock Regression**: Stock Wi-Fi 7 drivers, hardware acceleration, official Mesh, and MiHome Hub remain untouched. Reversible auto-OTA blocker prevents silent stock updates from wiping SSH.
 - **Native iStore & Plugin Ecosystem**: Chroot-native `tasks` runner + `rpcd` SIGHUP ACL hot-reload + automatic LuCI `sessionStorage` menu sync — plugins installed via iStore or `opkg` (OpenClash, Lucky, DDNS-GO, etc.) appear in the sidebar immediately on refresh.

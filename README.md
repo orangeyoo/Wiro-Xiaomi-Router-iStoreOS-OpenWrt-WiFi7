@@ -26,6 +26,7 @@
 
 <p align="center">
   <a href="#支持机型与安全警告">支持机型</a> ·
+  <a href="#界面预览">界面预览</a> ·
   <a href="#核心特性">核心特性</a> ·
   <a href="#两种安装方式">安装方式</a> ·
   <a href="INSTALL-GUIDE.md">详细教程</a> ·
@@ -61,6 +62,26 @@
 | **小米路由器 BE7000** | `RD09` | ARM64 (64位) | `/data/other` + USB | **架构与存储通配** | 完整支持 iStore 商店与外接存储扩展 |
 
 > **说明**：如果你使用的是上述列表之外的机型，请勿强行刷入或安装；不确定的用户可先在 [会员群](#会员群) 咨询确认。
+
+---
+
+## 界面预览
+
+### Wiro iStoreOS 路由器管理后台（`:8899`）
+
+| 首页仪表盘与默认密码提醒 | 官方 iStore 应用商店（开箱即用） |
+| :---: | :---: |
+| ![Wiro iStoreOS 首页仪表盘](docs/images/wiro-dashboard.png) | ![Wiro 官方 iStore 应用商店](docs/images/wiro-istore.png) |
+
+| 802.11k/v 无线漫游配置（胶囊开关即刻生效） | 配置备份、底包热升级与一键纯净卸载 |
+| :---: | :---: |
+| ![Wiro 无线漫游配置](docs/images/wiro-wifi.png) | ![Wiro 备份还原与热升级](docs/images/wiro-backup.png) |
+
+### 配套桌面工具（闭源收费成品 · Releases 下载）
+
+| Wiro-xiaomi 一键刷机（3~5 分钟全自动） | Wiro-xiaomi 一键救砖（官方协议防呆救砖） |
+| :---: | :---: |
+| ![Wiro-xiaomi 一键刷机界面](docs/images/oneclick-ui.png) | ![Wiro-xiaomi 一键救砖界面](docs/images/rescue-ui.png) |
 
 ---
 

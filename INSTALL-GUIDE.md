@@ -17,6 +17,9 @@
 4. 用网线将电脑连接到小米路由器的 **LAN 口**，在浏览器确认能正常打开路由器管理后台（默认 `http://192.168.31.1`），并记住**路由器后台管理密码**（注意不是 Wi-Fi 密码）。
 
 ### 操作步骤
+
+![Wiro-xiaomi 一键刷机主界面](docs/images/oneclick-ui.png)
+
 1. 右键点击 **`Wiro-xiaomi一键刷机.exe`**，选择 **「以管理员身份运行」**。
 2. 在界面中填入 **激活密钥** 和 **路由器后台管理密码**（可点右侧「显示」核对，防止输错）。
 3. 核对 **电脑网口** 是否已自动选中连接路由器的有线网卡（如电脑多网卡可手动切换）。
@@ -69,6 +72,8 @@ tar -xzf /tmp/wiro-os-arm64.tar.gz -C /data/other/wiro-os --strip-components=1
 
 ## 首次登录与日常使用
 
+![Wiro iStoreOS 首页与默认密码提醒](docs/images/wiro-dashboard.png)
+
 1. **访问地址**：
    - 在小米原厂后台顶栏直接点击渐变色 **「Wiro」** 按钮；
    - 或浏览器直接访问 `http://<你的路由器IP>:8899/`（默认 `http://192.168.31.1:8899/`）。
@@ -87,6 +92,8 @@ tar -xzf /tmp/wiro-os-arm64.tar.gz -C /data/other/wiro-os --strip-components=1
 ---
 
 ## 官方协议一键救砖指南
+
+![Wiro-xiaomi 一键救砖主界面](docs/images/rescue-ui.png)
 
 如果因为误操作导致路由器无法开机或想彻底刷回纯净官方固件，可使用 Releases 中配套的 **`Wiro-xiaomi一键救砖.zip`**：
 
