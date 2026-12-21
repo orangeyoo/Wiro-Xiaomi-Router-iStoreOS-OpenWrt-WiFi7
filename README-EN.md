@@ -28,16 +28,17 @@
 ## Supported Models & Safety Warning
 
 > [!CAUTION]
-> **ONLY for 64-bit ARM64 (`aarch64`) Xiaomi routers with `/data/other` (≥ 120 MB) or external USB/M.2 storage!**
-> **DO NOT** install on small-flash or non-ARM64 models (such as AX3000T, BE3600, BE6500 non-Pro, Mesh sub-nodes, WR30U, or x86/MIPS devices), as exhausting internal flash may brick the device or break `miot_central`.
+> **ONLY for 64-bit ARM64 (`aarch64`) Xiaomi routers listed below!**
+> - **Models with < 512 MB internal flash (BE10000 256 MB, BE7000 128 MB)**: **MUST have an external `ext4`-formatted USB drive plugged in** (FAT32 / exFAT / NTFS cannot hold a Linux chroot).
+> - **DO NOT** install on small-flash models without USB or non-ARM64 models (such as AX3000T, BE3600, BE6500 non-Pro, Mesh sub-nodes, WR30U, or x86/MIPS devices).
 
-| Model | Hardware Code | Arch | Storage | Status |
-| :--- | :---: | :---: | :--- | :---: |
-| **Xiaomi BE7200 Pro** | `RP09` | ARM64 (`aarch64`) | `/data/other` + USB | **Hardware-Verified (Full E2E)** |
-| **Xiaomi BE10000 Pro** | `RP04` | ARM64 (`aarch64`) | `/data/other` + M.2 + USB | Supported (Auto USB/M.2 Docker) |
-| **Xiaomi BE6500 Pro** | `RD08` | ARM64 (`aarch64`) | `/data/other` | Supported (MiHome Hub Protected) |
-| **Xiaomi BE10000** | `RC01` | ARM64 (`aarch64`) | `/data/other` + USB | Supported (10G/2.5G Auto-Detect) |
-| **Xiaomi BE7000** | `RD09` | ARM64 (`aarch64`) | `/data/other` + USB | Supported |
+| Model | Hardware Code | Flash & Storage Requirement | Status |
+| :--- | :---: | :--- | :---: |
+| **Xiaomi BE7200 Pro** | `RP09` | **512 MB** (`/data/other` direct install) | **Hardware-Verified (Full E2E)** |
+| **Xiaomi BE10000 Pro** | `RP04` | **512 MB** (direct install + M.2 / USB) | Supported (Auto USB/M.2 Docker) |
+| **Xiaomi BE6500 Pro** | `RD08` | **512 MB** (`/data/other` direct install) | Supported (MiHome Hub Protected) |
+| **Xiaomi BE10000** | `RC01` | **256 MB (<512 MB · Requires `ext4` USB drive)** | Supported (10G/2.5G Auto-Detect) |
+| **Xiaomi BE7000** | `RC06` / `RD09` | **128 MB (<512 MB · Requires `ext4` USB drive)** | Supported (Requires `ext4` USB drive) |
 
 ## Screenshots
 
