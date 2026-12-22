@@ -184,6 +184,23 @@ case "$1" in
         [ -S /var/run/docker.sock ] && st="running"
         printf '{"success":0,"result":{"path":"/data/other/docker","status":"%s"}}\n' "$st"
         ;;
+    system_status)
+        # CPU temperature for the QuickStart "system info" card.
+        # Xiaomi stock kernels expose thermal zones in different units:
+        # some report milli-degrees (e.g. 51000), others plain degrees (51).
+        # Take the hottest zone and normalize to whole degrees Celsius.
+        # Model-agnostic: scans every thermal_zone, no hardcoded paths/types.
+        maxc="$(awk '
+            {
+                v=$1+0
+                if (v > 1000) v=v/1000
+                if (v > m) m=v
+            }
+            END { printf "%d", m+0 }
+        ' /sys/class/thermal/thermal_zone*/temp 2>/dev/null)"
+        [ -z "$maxc" ] && maxc=0
+        printf '{"success":0,"result":{"cpuTemperature":%s}}\n' "$maxc"
+        ;;
     net_stats)
         get_wan_info
         dev="${wan_dev:-br-lan}"

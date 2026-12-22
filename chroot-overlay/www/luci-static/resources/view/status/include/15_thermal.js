@@ -10,10 +10,17 @@ var callWiroThermal = rpc.declare({
 });
 
 return baseclass.extend({
-	title: _('芯片实时温度（高通 IPQ5424）'),
+	title: _('芯片实时温度'),
 
 	load: function() {
 		return callWiroThermal();
+	},
+
+	// 自适应温度单位：原厂 sysfs 有的返回毫摄氏度(如 65700)，有的返回整数度(如 51)。
+	// 大于 1000 视为毫度需 /1000，否则已是摄氏度。
+	toCelsius: function(mc) {
+		mc = Number(mc) || 0;
+		return mc > 1000 ? mc / 1000 : mc;
 	},
 
 	render: function(zones) {
@@ -21,9 +28,10 @@ return baseclass.extend({
 		if (!list.length)
 			return E('div', { 'class': 'cbi-section-descr' }, '未检测到温度传感器');
 
+		var self = this;
 		var maxC = 0;
 		list.forEach(function(z) {
-			var c = (z.mc || 0) / 1000;
+			var c = self.toCelsius(z.mc);
 			if (c > maxC) maxC = c;
 		});
 
@@ -35,7 +43,7 @@ return baseclass.extend({
 		]);
 
 		list.forEach(function(z) {
-			var c = (z.mc || 0) / 1000;
+			var c = self.toCelsius(z.mc);
 			var pct = Math.min(100, Math.max(5, Math.round((c / 95) * 100)));
 			table.appendChild(E('tr', { 'class': 'tr' }, [
 				E('td', { 'class': 'td left', 'width': '33%' }, z.name),
