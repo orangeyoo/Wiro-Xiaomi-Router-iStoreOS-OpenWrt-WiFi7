@@ -1,0 +1,66 @@
+#!/bin/sh
+# Signature: orangeyoo@50848 | Version: orangeyoo@mi
+# Model-agnostic system status provider for chroot wiro-os.
+# All values are read live from the running kernel so the same script works
+# on every supported Xiaomi ARM64/ARMv7l model and regardless of where the
+# chroot rootfs lives (USB stick, eMMC, overlay, ...).
+case "$1" in
+    list)
+        printf "{\"board\":{},\"info\":{}}\n"
+        ;;
+    call)
+        case "$2" in
+            board)
+                k="$(uname -r 2>/dev/null || echo 6.6.47)"
+                hw="$(cat /tmp/wiro_hw 2>/dev/null | tr -d "\r\n")"
+                m="$(cat /tmp/wiro_model 2>/dev/null | tr -d "\r\n")"
+                [ -z "$m" ] && m="$(uci -q get system.@system[0].hostname 2>/dev/null || cat /proc/sys/kernel/hostname 2>/dev/null || echo Xiaomi)"
+                full_m="Xiaomi ${m}"
+                [ -n "$hw" ] && [ "$hw" != "UNKNOWN" ] && full_m="Xiaomi ${m} (${hw})"
+                [ -f /etc/openwrt_release ] && . /etc/openwrt_release
+                bn="$(cat /tmp/wiro_board 2>/dev/null | tr -d "\r\n")"
+                [ -z "$bn" ] && bn="$(cat /tmp/sysinfo/board_name 2>/dev/null | tr -d "\r\n")"
+                cpu="$(grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2 | sed 's/^ //')"
+                [ -z "$cpu" ] && cpu="$(grep -m1 'Hardware' /proc/cpuinfo 2>/dev/null | cut -d: -f2 | sed 's/^ //')"
+                [ -z "$cpu" ] && cpu="ARM Processor"
+                printf "{\"kernel\":\"%s\",\"hostname\":\"%s\",\"system\":\"%s\",\"model\":\"%s\",\"board_name\":\"xiaomi,%s\",\"rootfs_type\":\"ubifs\",\"release\":{\"distribution\":\"%s\",\"version\":\"%s\",\"revision\":\"%s\",\"target\":\"%s\",\"description\":\"%s\"}}\n" \
+                    "$k" "$m" "$cpu" "$full_m" "${bn:-xiaomi}" "${DISTRIB_ID:-Wiro iStoreOS}" "${DISTRIB_RELEASE:-23.05.5}" "${DISTRIB_REVISION:-orangeyoo@mi}" "${DISTRIB_TARGET:-unknown}" "${DISTRIB_DESCRIPTION:-Wiro iStoreOS}"
+                ;;
+            info)
+                now="$(date +%s 2>/dev/null || echo 0)"
+                up="$(awk "{print int(\$1)}" /proc/uptime 2>/dev/null || echo 0)"
+                load="$(awk "{printf \"%d,%d,%d\", \$1*65536, \$2*65536, \$3*65536}" /proc/loadavg 2>/dev/null || echo 0,0,0)"
+                mem="$(awk "
+                    /^MemTotal:/{t=\$2*1024}
+                    /^MemFree:/{f=\$2*1024}
+                    /^Shmem:/{s=\$2*1024}
+                    /^Buffers:/{b=\$2*1024}
+                    /^MemAvailable:/{a=\$2*1024}
+                    /^Cached:/{c=\$2*1024}
+                    /^SwapTotal:/{st=\$2*1024}
+                    /^SwapFree:/{sf=\$2*1024}
+                    END{printf \"\\\"memory\\\":{\\\"total\\\":%.0f,\\\"free\\\":%.0f,\\\"shared\\\":%.0f,\\\"buffered\\\":%.0f,\\\"available\\\":%.0f,\\\"cached\\\":%.0f},\\\"swap\\\":{\\\"total\\\":%.0f,\\\"free\\\":%.0f}\", t, f, s, b, a, c, st, sf}
+                " /proc/meminfo 2>/dev/null)"
+                # root/tmp disk usage: statvfs() reads the actual mount the chroot
+                # root lives on, so this is model- and layout-agnostic. LuCI's
+                # 25_storage.js expects root.total/root.used and tmp.total/tmp.used
+                # in KiB (it multiplies by 1024 for display).
+                disk="$(/usr/bin/lua -e '
+local nx = require("nixio")
+local function kv(path)
+    local s = nx.fs.statvfs(path)
+    if not s then return "\"total\":0,\"used\":0" end
+    local bs = tonumber(s.frsize or s.bsize or 4096)
+    local tot = math.floor((bs * tonumber(s.blocks or 0)) / 1024)
+    local av  = math.floor((bs * tonumber(s.bavail or s.bfree or 0)) / 1024)
+    local us  = math.max(0, tot - av)
+    return string.format("\"total\":%d,\"used\":%d", tot, us)
+end
+print(string.format("\"root\":{%s},\"tmp\":{%s}", kv("/"), kv("/tmp")))
+' 2>/dev/null)"
+                [ -z "$disk" ] && disk="\"root\":{\"total\":0,\"used\":0},\"tmp\":{\"total\":0,\"used\":0}"
+                printf "{\"localtime\":%s,\"uptime\":%s,\"load\":[%s],%s,%s}\n" "$now" "$up" "$load" "$mem" "$disk"
+                ;;
+        esac
+        ;;
+esac
