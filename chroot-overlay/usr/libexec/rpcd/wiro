@@ -150,7 +150,10 @@ case "$1" in
                     for(i=1;i<=ni;i++){
                         s=ifs[i]; if(val[s,"ssid"]=="") continue
                         if(c++) printf ","
-                        printf "{\"id\":\"%s\",\"device\":\"%s\",\"ssid\":\"%s\",\"mode\":\"%s\",\"encryption\":\"%s\",\"disabled\":\"%s\",\"k\":\"%s\",\"v\":\"%s\",\"r\":\"%s\"}", jesc(s),jesc(val[s,"device"]),jesc(val[s,"ssid"]),jesc(val[s,"mode"]),jesc(val[s,"encryption"]),jesc(val[s,"disabled"]),jesc(val[s,"ieee80211k"]),jesc(val[s,"ieee80211v"]),jesc(val[s,"ieee80211r"])
+                        kv=val[s,"ieee80211k"]
+                        vv=val[s,"ieee80211v"]
+                        rr=val[s,"ieee80211r"]
+                        printf "{\"id\":\"%s\",\"device\":\"%s\",\"ssid\":\"%s\",\"mode\":\"%s\",\"encryption\":\"%s\",\"disabled\":\"%s\",\"k\":\"%s\",\"v\":\"%s\",\"r\":\"%s\"}", jesc(s),jesc(val[s,"device"]),jesc(val[s,"ssid"]),jesc(val[s,"mode"]),jesc(val[s,"encryption"]),jesc(val[s,"disabled"]),jesc(kv),jesc(vv),jesc(rr)
                     }
                 }'
                 printf ']}\n'
@@ -174,10 +177,19 @@ case "$1" in
                 fi
                 ;;
             iptables)
-                IPT="$(command -v iptables-legacy 2>/dev/null || command -v iptables 2>/dev/null || echo iptables)"
-                f_out="$("$IPT" -L -n -v 2>&1 || true)"
-                n_out="$("$IPT" -t nat -L -n -v 2>&1 || true)"
-                printf '{"filter":"%s","nat":"%s"}\n' "$(j_esc "$f_out")" "$(j_esc "$n_out")"
+                IPT="$(command -v iptables 2>/dev/null || command -v iptables-legacy 2>/dev/null)"
+                NFT="$(command -v nft 2>/dev/null)"
+                if [ -n "$IPT" ]; then
+                    f_out="$("$IPT" -L -n -v 2>&1 || true)"
+                    n_out="$("$IPT" -t nat -L -n -v 2>&1 || true)"
+                    printf '{"mode":"iptables","filter":"%s","nat":"%s"}\n' "$(j_esc "$f_out")" "$(j_esc "$n_out")"
+                elif [ -n "$NFT" ]; then
+                    f_out="$("$NFT" list ruleset 2>&1 || true)"
+                    n_out="（当前设备使用 nftables，完整规则见上方 ruleset）"
+                    printf '{"mode":"nftables","filter":"%s","nat":"%s"}\n' "$(j_esc "$f_out")" "$(j_esc "$n_out")"
+                else
+                    printf '{"mode":"none","filter":"%s","nat":"%s"}\n' "当前 Chroot 环境未安装 iptables / nftables 工具，无法读取宿主机防火墙规则。" "请在小米原厂后台查看防火墙与端口转发规则。"
+                fi
                 ;;
         esac
         ;;

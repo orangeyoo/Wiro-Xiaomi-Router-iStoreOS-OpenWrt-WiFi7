@@ -1,13 +1,28 @@
 #!/bin/sh
 # Signature: orangeyoo@50848 | Version: orangeyoo@mi
-# Chroot-safe df wrapper: falls back to nixio.fs.statvfs when busybox df cannot match "/" in /proc/mounts
-out="$(/bin/busybox df "$@" 2>/dev/null)"
-rc=$?
-if [ "$rc" = "0" ] && [ "$(printf '%s\n' "$out" | wc -l)" -ge 2 ]; then
-    printf '%s\n' "$out"
-    exit 0
-fi
-exec /usr/bin/lua -e '
+# Chroot-safe df wrapper.
+# Inside a chroot, busybox df cannot match "/" against /proc/mounts and emits
+# "df: /: can't find mount point", skipping the root row while still exiting 0.
+# Original wrapper only fell back when rc!=0 or <2 lines, so the root row was
+# silently lost -> UI showed 0/0. This version detects a requested but missing
+# root row and synthesizes it from nixio.fs.statvfs("/").
+
+out="$(/bin/busybox df "$@" 2>/dev/null | grep -v '^df: ' 2>/dev/null)"
+
+# Did the caller ask for "/"?
+want_root=0
+for a in "$@"; do
+    [ "$a" = "/" ] && want_root=1
+done
+# Empty output also needs the synthesized root row.
+[ -z "$out" ] && want_root=1
+
+# Does busybox output already contain a real "/" mount row (last column == "/")?
+has_root=0
+printf '%s\n' "$out" | awk 'NR>1 && $NF=="/" {f=1} END{exit !f}' && has_root=1
+
+if [ "$want_root" = "1" ] && [ "$has_root" = "0" ]; then
+    root_line="$(/usr/bin/lua -e '
 local nx = require("nixio")
 local s = nx.fs.statvfs("/")
 local bs = tonumber(s.frsize or s.bsize or 4096)
@@ -15,6 +30,16 @@ local tot = math.floor((bs * tonumber(s.blocks or 0)) / 1024)
 local av  = math.floor((bs * tonumber(s.bavail or s.bfree or 0)) / 1024)
 local us  = math.max(0, tot - av)
 local pct = tot > 0 and math.floor((us * 100) / tot) or 0
-print("Filesystem           1024-blocks      Used Available Capacity Mounted on")
 print(string.format("/dev/mapper/other_enc %10d %9d %9d %7d%% /", tot, us, av, pct))
-'
+' 2>/dev/null)"
+    if printf '%s\n' "$out" | grep -q '^Filesystem'; then
+        # Keep header first, insert the synthesized root row right after it.
+        printf '%s\n' "$out" | awk -v rl="$root_line" 'NR==1{print; print rl; next} {print}'
+    else
+        echo "Filesystem           1024-blocks      Used Available Capacity Mounted on"
+        [ -n "$root_line" ] && printf '%s\n' "$root_line"
+        [ -n "$out" ] && printf '%s\n' "$out"
+    fi
+else
+    [ -n "$out" ] && printf '%s\n' "$out"
+fi

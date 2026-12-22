@@ -33,14 +33,14 @@ return view.extend({
 
 		return E('div', { 'class': 'cbi-map' }, [
 			E('h2', {}, '小米原厂网络与硬件加速（防冲突托管）'),
-			E('div', { 'class': 'cbi-map-descr' }, '为确保 4×2.5G 线速、高通闭源 PPE 硬件卸载、Wi-Fi 7 与米家 Mesh 零冲突，WAN 拨号、LAN/DHCP、端口转发 (NAT) 与防火墙规则统一由小米原厂系统唯一管理，Wiro 不再重复接管。'),
+			E('div', { 'class': 'cbi-map-descr' }, '为确保原厂线速、闭源 PPE 硬件卸载、Wi-Fi 与米家 Mesh 零冲突，WAN 拨号、LAN/DHCP、端口转发 (NAT) 与防火墙规则统一由小米原厂系统唯一管理，Wiro 不再重复接管。'),
 			E('div', { 'class': 'cbi-section' }, [
 				E('h3', {}, '当前实时网络接口（只读同步自宿主机）'),
 				E('table', { 'class': 'table' }, rows)
 			]),
 			E('div', { 'class': 'cbi-section' }, [
-				E('h3', {}, '高通 IPQ5424 原厂硬件加速引擎'),
-				E('div', { 'class': 'cbi-section-descr' }, '已由小米原厂 6.6.47 内核自动接管高通闭源 PPE / ECM / SFE 硬件加速，无需开启开源版 TurboACC，满血跑满 2.5G 与 Wi-Fi 7。')
+				E('h3', {}, '原厂硬件加速引擎'),
+				E('div', { 'class': 'cbi-section-descr' }, '已由小米原厂内核自动接管闭源 PPE / ECM / SFE 硬件加速，无需开启开源版 TurboACC。')
 			]),
 			E('div', { 'class': 'cbi-section' }, [
 				E('h3', {}, '一键跳转小米原厂设置'),
