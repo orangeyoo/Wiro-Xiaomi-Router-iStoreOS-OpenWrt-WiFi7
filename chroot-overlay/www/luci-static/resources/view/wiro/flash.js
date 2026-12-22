@@ -4,6 +4,7 @@
 'require rpc';
 
 var callFlash = rpc.declare({ object: 'wiro', method: 'flash' });
+var callBoard = rpc.declare({ object: 'system', method: 'board' });
 
 function fmtBytes(b) {
 	if (!b || b < 0) return '0 B';
@@ -13,10 +14,15 @@ function fmtBytes(b) {
 }
 
 return view.extend({
-	load: function() { return callFlash(); },
+	load: function() {
+		return Promise.all([callFlash(), L.resolveDefault(callBoard(), {})]);
+	},
 
-	render: function(d) {
-		d = d || {};
+	render: function(data) {
+		var d = (data && data[0]) || {};
+		var board = (data && data[1]) || {};
+		var model = board.model || board.hostname || '';
+		var modelTxt = model ? (model + ' ') : '';
 		var ubis = d.ubi || [], mtds = d.mtd || [], mnts = d.mounts || [];
 		var totalBad = ubis.reduce(function(s, u) { return s + (u.bad_pebs || 0); }, 0);
 		var maxEc = ubis.reduce(function(m, u) { return Math.max(m, u.max_ec || 0); }, 0);
@@ -78,8 +84,8 @@ return view.extend({
 		});
 
 		return E('div', { 'class': 'cbi-map' }, [
-			E('h2', {}, '512MB SPI-NAND 闪存健康度'),
-			E('div', { 'class': 'cbi-map-descr' }, '直读小米 BE7200 Pro 原厂 UBI 坏块与磨损计数：累计坏块 ' + totalBad + ' 个，最高单块擦除计数 (max_ec) = ' + maxEc + '。'),
+			E('h2', {}, 'SPI-NAND 闪存健康度'),
+			E('div', { 'class': 'cbi-map-descr' }, '直读小米' + modelTxt + '原厂 UBI 坏块与磨损计数：累计坏块 ' + totalBad + ' 个，最高单块擦除计数 (max_ec) = ' + maxEc + '。'),
 			E('div', { 'class': 'cbi-section' }, [
 				E('h3', {}, 'UBI 卷组磨损状态'),
 				E('table', { 'class': 'table' }, ubiRows)

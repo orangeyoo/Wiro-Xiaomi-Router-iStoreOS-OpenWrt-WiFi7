@@ -18,6 +18,22 @@ case "$1" in
                 full_m="Xiaomi ${m}"
                 [ -n "$hw" ] && [ "$hw" != "UNKNOWN" ] && full_m="Xiaomi ${m} (${hw})"
                 [ -f /etc/openwrt_release ] && . /etc/openwrt_release
+                # Derive target platform from the device-tree SoC so it reflects the
+                # real hardware instead of the model-specific value baked into the
+                # chroot rootfs. Model-agnostic: works for any supported ARM router.
+                # Falls back to the release-file value when the SoC is not detectable.
+                compat="$(tr '\0' ' ' < /proc/device-tree/compatible 2>/dev/null)"
+                tgt=""
+                case "$compat" in
+                    *ipq[0-9]*)
+                        soc="$(printf '%s' "$compat" | sed -n 's/.*\(ipq[0-9][0-9][0-9][0-9]\).*/\1/p' | head -1)"
+                        [ -n "$soc" ] && tgt="$(printf '%s' "$soc" | cut -c1-5)xx/generic"
+                        ;;
+                    *mt79*|*mt76*)
+                        tgt="mediatek/filogic"
+                        ;;
+                esac
+                [ -n "$tgt" ] && DISTRIB_TARGET="$tgt"
                 bn="$(cat /tmp/wiro_board 2>/dev/null | tr -d "\r\n")"
                 [ -z "$bn" ] && bn="$(cat /tmp/sysinfo/board_name 2>/dev/null | tr -d "\r\n")"
                 cpu="$(grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2 | sed 's/^ //')"

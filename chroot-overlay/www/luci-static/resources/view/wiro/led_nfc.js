@@ -7,12 +7,18 @@
 var callLedNfc = rpc.declare({ object: 'wiro', method: 'led_nfc' });
 var callSetLed = rpc.declare({ object: 'wiro', method: 'set_led', params: ['mode'] });
 var callSetNfc = rpc.declare({ object: 'wiro', method: 'set_nfc', params: ['enable'] });
+var callBoard = rpc.declare({ object: 'system', method: 'board' });
 
 return view.extend({
-	load: function() { return callLedNfc(); },
+	load: function() {
+		return Promise.all([callLedNfc(), L.resolveDefault(callBoard(), {})]);
+	},
 
-	render: function(d) {
-		d = d || {};
+	render: function(data) {
+		var d = (data && data[0]) || {};
+		var board = (data && data[1]) || {};
+		var model = board.model || board.hostname || '';
+		var modelTxt = model ? (model + ' ') : '';
 		var statusEl = E('span', { 'style': 'font-family:monospace' }, d.brightness + ' (' + d.mode + ')');
 
 		function setMode(m, label) {
@@ -39,7 +45,7 @@ return view.extend({
 
 		return E('div', { 'class': 'cbi-map' }, [
 			E('h2', {}, '面板 RGB 灯与 NFC 碰一碰'),
-			E('div', { 'class': 'cbi-map-descr' }, '直调小米 BE7200 Pro 原厂 PWM RGB 驱动 (/sys/class/leds/rgb/brightness) 与 FM11NC NFC 配置。'),
+			E('div', { 'class': 'cbi-map-descr' }, '直调小米' + modelTxt + '原厂 PWM RGB 驱动 (/sys/class/leds/rgb/brightness) 与 FM11NC NFC 配置。'),
 			E('div', { 'class': 'cbi-section' }, [
 				E('h3', {}, '面板 RGB 状态灯'),
 				E('div', { 'class': 'cbi-value' }, [
