@@ -4,14 +4,71 @@ OUI_FILE="/host/data/wiro/data/oui.txt"
 NAMES_FILE="/host/data/wiro/config/names.conf"
 LEASES_FILE="/host/tmp/dhcp.leases"
 HOST_UCI="/host/etc/config"
+ADG_BIN="/usr/bin/AdGuardHome"
+ADG_YAML="/etc/adguardhome.yaml"
+ADG_STATE="/etc/adguardhome/wiro_dns_redirect"
 
 j_esc() {
     printf '%s' "$1" | awk 'BEGIN{RS="\0";ORS=""}{gsub(/\\/,"\\\\");gsub(/"/,"\\\"");gsub(/\r/,"");gsub(/\n/,"\\n");print}'
 }
 
+_adg_parse_ports() {
+    ADG_WEB_PORT="3000"
+    ADG_DNS_PORT=""
+    if [ -f "$ADG_YAML" ]; then
+        wp="$(awk '
+            /^http:/ { sec="http"; next }
+            /^[^ \t#]/ { sec="" }
+            sec=="http" && /^[ \t]+address:/ {
+                sub(/.*:/, "", $2); gsub(/["'\''\r]/, "", $2)
+                if ($2 ~ /^[0-9]+$/) { print $2; exit }
+            }
+        ' "$ADG_YAML" 2>/dev/null)"
+        dp="$(awk '
+            /^dns:/ { sec="dns"; next }
+            /^[^ \t#]/ { sec="" }
+            sec=="dns" && /^[ \t]+port:/ {
+                gsub(/["'\''\r]/, "", $2)
+                if ($2 ~ /^[0-9]+$/) { print $2; exit }
+            }
+        ' "$ADG_YAML" 2>/dev/null)"
+        [ -n "$wp" ] && ADG_WEB_PORT="$wp"
+        [ -n "$dp" ] && ADG_DNS_PORT="$dp"
+    fi
+}
+
+_adg_apply_dns_redirect() {
+    local enable="$1"
+    local IPT
+    IPT="$(command -v iptables-legacy 2>/dev/null || command -v iptables 2>/dev/null || echo iptables)"
+    while "$IPT" -t nat -D PREROUTING -i br-lan -j WIRO_ADG_DNS 2>/dev/null; do :; done
+    "$IPT" -t nat -F WIRO_ADG_DNS 2>/dev/null || true
+    "$IPT" -t nat -X WIRO_ADG_DNS 2>/dev/null || true
+
+    if [ "$enable" = "1" ]; then
+        _adg_parse_ports
+        if [ -z "$ADG_DNS_PORT" ] || [ "$ADG_DNS_PORT" = "0" ] || [ "$ADG_DNS_PORT" = "53" ]; then
+            return 1
+        fi
+        if ! pidof AdGuardHome >/dev/null 2>&1 && ! pgrep -x AdGuardHome >/dev/null 2>&1; then
+            return 2
+        fi
+        "$IPT" -t nat -N WIRO_ADG_DNS 2>/dev/null || true
+        "$IPT" -t nat -A WIRO_ADG_DNS -p udp --dport 53 -j REDIRECT --to-ports "$ADG_DNS_PORT" || return 3
+        "$IPT" -t nat -A WIRO_ADG_DNS -p tcp --dport 53 -j REDIRECT --to-ports "$ADG_DNS_PORT" || return 3
+        "$IPT" -t nat -I PREROUTING 1 -i br-lan -j WIRO_ADG_DNS || return 3
+        mkdir -p /etc/adguardhome
+        echo "1" > "$ADG_STATE"
+        return 0
+    else
+        rm -f "$ADG_STATE" 2>/dev/null || true
+        return 0
+    fi
+}
+
 case "$1" in
     list)
-        printf '{"thermal":{},"flash":{},"led_nfc":{},"set_led":{"mode":"str"},"set_nfc":{"enable":"str"},"clients":{},"rename_client":{"mac":"str","name":"str"},"wifi":{},"set_roaming":{"k":"str","v":"str"},"iptables":{}}\n'
+        printf '{"thermal":{},"flash":{},"led_nfc":{},"set_led":{"mode":"str"},"set_nfc":{"enable":"str"},"clients":{},"rename_client":{"mac":"str","name":"str"},"wifi":{},"set_roaming":{"k":"str","v":"str"},"iptables":{},"adg_status":{},"adg_ctl":{"action":"str"}}\n'
         ;;
     call)
         case "$2" in
@@ -23,7 +80,6 @@ case "$1" in
                     tv="$(cat "$z/temp" 2>/dev/null | tr -d '\r\n')"
                     tn="$(cat "$z/type" 2>/dev/null | tr -d '\r\n')"
                     [ -n "$tv" ] || continue
-                    # Normalize unit: Linux 5.4 QSDK tsens may report C (e.g. 60) or 0.1C (e.g. 600), Linux 6.6 reports mC (60000)
                     case "$tv" in
                         *[!0-9-]*) continue ;;
                     esac
@@ -187,6 +243,86 @@ case "$1" in
                 f_out="$("$IPT" -L -n -v 2>&1 || true)"
                 n_out="$("$IPT" -t nat -L -n -v 2>&1 || true)"
                 printf '{"filter":"%s","nat":"%s"}\n' "$(j_esc "$f_out")" "$(j_esc "$n_out")"
+                ;;
+            adg_status)
+                inst="false"; run="false"; en="false"; init="false"; redir="false"; pid=""
+                if [ -x "$ADG_BIN" ]; then
+                    inst="true"
+                    pid="$(pidof AdGuardHome 2>/dev/null | awk '{print $1}' | tr -d '\r\n')"
+                    [ -z "$pid" ] && pid="$(pgrep -x AdGuardHome 2>/dev/null | head -n 1 | tr -d '\r\n')"
+                    [ -n "$pid" ] && run="true"
+                    ls /etc/rc.d/S*adguardhome >/dev/null 2>&1 && en="true"
+                    [ -f "$ADG_YAML" ] && init="true"
+                    IPT="$(command -v iptables-legacy 2>/dev/null || command -v iptables 2>/dev/null || echo iptables)"
+                    "$IPT" -t nat -C PREROUTING -i br-lan -j WIRO_ADG_DNS >/dev/null 2>&1 && redir="true"
+                fi
+                _adg_parse_ports
+                printf '{"installed":%s,"running":%s,"pid":"%s","enabled":%s,"initialized":%s,"web_port":"%s","dns_port":"%s","dns_redirect":%s,"yaml":"%s"}\n' \
+                    "$inst" "$run" "$(j_esc "$pid")" "$en" "$init" "$(j_esc "$ADG_WEB_PORT")" "$(j_esc "$ADG_DNS_PORT")" "$redir" "$ADG_YAML"
+                ;;
+            adg_ctl)
+                read -r input
+                act="$(printf '%s' "$input" | sed -n 's/.*"action"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
+                if [ ! -x "$ADG_BIN" ]; then
+                    printf '{"ok":false,"msg":"尚未安装 adguardhome 软件包"}\n'
+                    exit 0
+                fi
+                mkdir -p /etc/adguardhome
+                if [ -f /etc/config/adguardhome ] && grep -q "/var/adguardhome" /etc/config/adguardhome 2>/dev/null; then
+                    sed -i 's|/var/adguardhome|/etc/adguardhome|g' /etc/config/adguardhome 2>/dev/null || true
+                fi
+                if [ -f /etc/init.d/adguardhome ] && grep -q 'adguardhome_boot=1' /etc/init.d/adguardhome 2>/dev/null; then
+                    sed -i 's/adguardhome_boot=1/adguardhome_boot=/g' /etc/init.d/adguardhome 2>/dev/null || true
+                fi
+                case "$act" in
+                    start)
+                        /etc/init.d/adguardhome start >/dev/null 2>&1
+                        sleep 1
+                        [ "$(cat "$ADG_STATE" 2>/dev/null)" = "1" ] && _adg_apply_dns_redirect 1 >/dev/null 2>&1 || true
+                        printf '{"ok":true,"msg":"AdGuard Home 已启动"}\n'
+                        ;;
+                    stop)
+                        _adg_apply_dns_redirect 0 >/dev/null 2>&1 || true
+                        /etc/init.d/adguardhome stop >/dev/null 2>&1
+                        killall AdGuardHome >/dev/null 2>&1 || true
+                        printf '{"ok":true,"msg":"AdGuard Home 已停止（若开启了 DNS 转发已自动恢复原厂 DNS）"}\n'
+                        ;;
+                    restart)
+                        /etc/init.d/adguardhome restart >/dev/null 2>&1
+                        sleep 1
+                        [ "$(cat "$ADG_STATE" 2>/dev/null)" = "1" ] && _adg_apply_dns_redirect 1 >/dev/null 2>&1 || true
+                        printf '{"ok":true,"msg":"AdGuard Home 已重启"}\n'
+                        ;;
+                    enable)
+                        /etc/init.d/adguardhome enable >/dev/null 2>&1 || ln -sf ../init.d/adguardhome /etc/rc.d/S19adguardhome
+                        printf '{"ok":true,"msg":"已开启开机自启"}\n'
+                        ;;
+                    disable)
+                        /etc/init.d/adguardhome disable >/dev/null 2>&1 || rm -f /etc/rc.d/S*adguardhome
+                        printf '{"ok":true,"msg":"已关闭开机自启"}\n'
+                        ;;
+                    dns_on)
+                        if _adg_apply_dns_redirect 1; then
+                            printf '{"ok":true,"msg":"已开启全屋 LAN 53 端口透明转发至 AdGuard Home (端口 %s)"}\n' "$ADG_DNS_PORT"
+                        else
+                            rc_d=$?
+                            if [ "$rc_d" = "1" ]; then
+                                printf '{"ok":false,"msg":"请先打开 AdGuard Home 管理面板完成初始化向导，并将 DNS 监听端口设为非 53 端口（推荐 5353）"}\n'
+                            elif [ "$rc_d" = "2" ]; then
+                                printf '{"ok":false,"msg":"请先启动 AdGuard Home 服务后再开启全屋 DNS 接管"}\n'
+                            else
+                                printf '{"ok":false,"msg":"写入 iptables NAT 转发规则失败"}\n'
+                            fi
+                        fi
+                        ;;
+                    dns_off)
+                        _adg_apply_dns_redirect 0
+                        printf '{"ok":true,"msg":"已关闭全屋 DNS 接管，恢复小米原厂 DNS"}\n'
+                        ;;
+                    *)
+                        printf '{"ok":false,"msg":"未知操作"}\n'
+                        ;;
+                esac
                 ;;
         esac
         ;;

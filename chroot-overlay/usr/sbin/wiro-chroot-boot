@@ -1,0 +1,52 @@
+#!/bin/sh
+# Signature: orangeyoo@50848 | Version: orangeyoo@mi
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+mkdir -p /tmp/run /var/run/ubus /var/lock /tmp/log /tmp/state /tmp/luci-modulecache
+rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache/* 2>/dev/null || true
+
+/sbin/ubusd -s /var/run/ubus/ubus.sock >/tmp/log/ubusd.log 2>&1 &
+echo $! > /tmp/run/ubusd.pid
+i=0
+while [ ! -S /var/run/ubus/ubus.sock ] && [ "$i" -lt 20 ]; do
+    sleep 1
+    i=$((i + 1))
+done
+
+/sbin/rpcd -s /var/run/ubus/ubus.sock -t 30 >/tmp/log/rpcd.log 2>&1 &
+echo $! > /tmp/run/rpcd.pid
+sleep 1
+
+[ -x /etc/init.d/istore ] && /etc/init.d/istore boot >/tmp/log/istore.log 2>&1 || true
+
+# Start orangeyoo-quickstart daemon for iStoreX dashboard!
+if [ -x /usr/sbin/quickstart ]; then
+    mkdir -p /var/run/quickstart; /usr/sbin/quickstart serve --unix /var/run/quickstart/local.sock >/tmp/log/quickstart.log 2>&1 &
+    echo $! > /tmp/run/quickstart.pid
+fi
+
+if [ -x /usr/sbin/FastNet ]; then
+    mkdir -p /etc/fastnet
+    FASTNET_CARD_SOCKET=/var/run/fastnet-card.sock FASTNET_CARD_STATE=/etc/fastnet/card-state.json /usr/sbin/FastNet web --addr 0.0.0.0:3200 --no-open >/tmp/log/fastnet.log 2>&1 &
+    echo $! > /tmp/run/fastnet.pid
+fi
+/usr/sbin/uhttpd -f -h /www -r Wiro-BE7200Pro -x /cgi-bin -u /ubus -t 60 -T 30 -k 20 -A 1 -n 3 -N 100 -R -p 0.0.0.0:8899 -p [::]:8899 >/tmp/log/uhttpd.log 2>&1 &
+echo $! > /tmp/run/uhttpd.pid
+
+for s in /etc/rc.d/S*; do
+    [ -x "$s" ] || continue
+    bn="$(basename "$s")"
+    case "$bn" in
+        *boot|*cron|*dnsmasq|*done|*dropbear|*firewall|*gpio_switch|*istore|*led|*log|*network|*odhcpd|*packet_steering|*quickstart|*rpcd|*sysctl|*sysfixtime|*sysntpd|*system|*tasks|*ucitrack|*uhttpd|*umount|*urandom_seed|*urngd)
+            continue ;;
+    esac
+    "$s" start >/dev/null 2>&1 &
+done
+
+# Restore AdGuard Home LAN DNS redirect on boot if previously enabled
+if [ -x /usr/bin/AdGuardHome ] && [ "$(cat /etc/adguardhome/wiro_dns_redirect 2>/dev/null)" = "1" ]; then
+    (
+        sleep 3
+        echo '{"action":"dns_on"}' | /usr/libexec/rpcd/wiro call adg_ctl >/dev/null 2>&1 || true
+    ) &
+fi
+exit 0

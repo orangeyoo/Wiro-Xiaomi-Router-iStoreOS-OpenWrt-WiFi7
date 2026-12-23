@@ -3,14 +3,14 @@
 		"description": "Wiro Xiaomi BE7200 Pro hardware bridge",
 		"read": {
 			"ubus": {
-				"wiro": [ "thermal", "flash", "led_nfc", "clients", "wifi", "iptables" ],
+				"wiro": [ "thermal", "flash", "led_nfc", "clients", "wifi", "iptables", "adg_status" ],
 				"network.interface": [ "dump" ],
 				"network.device": [ "status" ]
 			}
 		},
 		"write": {
 			"ubus": {
-				"wiro": [ "set_led", "set_nfc", "rename_client", "set_roaming" ]
+				"wiro": [ "set_led", "set_nfc", "rename_client", "set_roaming", "adg_ctl" ]
 			}
 		}
 	}

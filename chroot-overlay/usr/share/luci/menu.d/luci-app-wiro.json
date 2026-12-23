@@ -21,6 +21,20 @@
 			"acl": [ "wiro-hardware" ]
 		}
 	},
+	"admin/services/adguardhome": {
+		"title": "AdGuard Home",
+		"order": 12,
+		"action": {
+			"type": "view",
+			"path": "wiro/adguardhome"
+		},
+		"depends": {
+			"acl": [ "wiro-hardware" ],
+			"fs": {
+				"/usr/bin/AdGuardHome": "executable"
+			}
+		}
+	},
 	"admin/network/wiro_clients": {
 		"title": "终端设备管理",
 		"order": 5,

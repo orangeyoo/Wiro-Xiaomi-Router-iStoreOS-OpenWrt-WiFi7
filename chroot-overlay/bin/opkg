@@ -1,0 +1,177 @@
+#!/bin/sh
+# Signature: orangeyoo@50848 | Version: orangeyoo@mi
+# Wiro Chroot /bin/opkg wrapper:
+# 1. Properly detects install/remove/upgrade even with leading flags (--force-*, -d, etc.)
+# 2. Auto-installs matching companion luci-app-* + luci-i18n-*-zh-cn when bare service packages are installed
+# 3. Adapts chroot-specific packages (e.g. adguardhome persistent workdir & boot hook, DNS redirect cleanup)
+# 4. Flushes LuCI server caches and sends SIGHUP to rpcd so menus & ACLs update immediately
+
+/bin/opkg.real "$@"
+rc=$?
+
+opkg_cmd=""
+opkg_targets=""
+skip_next=0
+for arg in "$@"; do
+	if [ "$skip_next" = "1" ]; then
+		skip_next=0
+		continue
+	fi
+	case "$arg" in
+		-f|-o|-d|--conf|--dest|--offline-root|--add-arch|--add-dest|--lists-dir|--cache|-V|--verbosity)
+			skip_next=1
+			continue
+			;;
+		-*)
+			continue
+			;;
+	esac
+	if [ -z "$opkg_cmd" ]; then
+		opkg_cmd="$arg"
+	else
+		opkg_targets="$opkg_targets $arg"
+	fi
+done
+
+_pkg_is_installed() {
+	awk -v p="$1" '
+		/^Package:[ \t]*/ { cur=$2 }
+		/^Status:[ \t]*/ { if (cur == p && $0 ~ / installed/) { found=1; exit } }
+		END { exit(found ? 0 : 1) }
+	' /usr/lib/opkg/status 2>/dev/null
+}
+
+_pkg_in_lists() {
+	local p="$1"
+	local ldir
+	ldir="$(sed -rne 's#^lists_dir \S+ (\S+)#\1#p' /etc/opkg.conf /etc/opkg/*.conf 2>/dev/null | tail -n 1)"
+	ldir="${ldir:-/var/opkg-lists}"
+	[ -d "$ldir" ] || return 1
+	find "$ldir" -maxdepth 1 -type f '!' -name '*.sig' 2>/dev/null | xargs -r gzip -cd 2>/dev/null | grep -qx "Package: ${p}"
+}
+
+_fixup_adguardhome() {
+	[ -x /usr/bin/AdGuardHome ] || return 0
+	mkdir -p /etc/adguardhome
+	if [ -f /etc/config/adguardhome ]; then
+		if grep -q "/var/adguardhome" /etc/config/adguardhome 2>/dev/null; then
+			sed -i 's|/var/adguardhome|/etc/adguardhome|g' /etc/config/adguardhome 2>/dev/null || true
+		fi
+	fi
+	if [ -f /etc/init.d/adguardhome ]; then
+		# In chroot without procd interface.*.up triggers, boot() must start directly
+		if grep -q 'adguardhome_boot=1' /etc/init.d/adguardhome 2>/dev/null; then
+			sed -i 's/adguardhome_boot=1/adguardhome_boot=/g' /etc/init.d/adguardhome 2>/dev/null || true
+		fi
+		chmod +x /etc/init.d/adguardhome 2>/dev/null || true
+		/etc/init.d/adguardhome enable 2>/dev/null || ln -sf ../init.d/adguardhome /etc/rc.d/S19adguardhome 2>/dev/null || true
+		if ! pidof AdGuardHome >/dev/null 2>&1 && ! pgrep -x AdGuardHome >/dev/null 2>&1; then
+			/etc/init.d/adguardhome start >/dev/null 2>&1 || true
+		fi
+	fi
+}
+
+_cleanup_adguardhome_if_removed() {
+	[ -x /usr/bin/AdGuardHome ] && return 0
+	IPT="$(command -v iptables-legacy 2>/dev/null || command -v iptables 2>/dev/null || echo iptables)"
+	"$IPT" -t nat -D PREROUTING -i br-lan -j WIRO_ADG_DNS 2>/dev/null || true
+	"$IPT" -t nat -F WIRO_ADG_DNS 2>/dev/null || true
+	"$IPT" -t nat -X WIRO_ADG_DNS 2>/dev/null || true
+}
+
+_map_companion_short() {
+	case "$1" in
+		luci-*|app-meta-*|lib*|kmod-*|base-*|busybox*|ca-*|coreutils*|curl|wget*|git*|jq|tar|gzip|unzip|node*|python*|perl*|ruby*|docker|dockerd|docker-compose|opkg*|rpcd*|ubus*|uci*|uhttpd*|procd*|netifd*|firewall*|dnsmasq*|dropbear*|ip-*|iptables*|nftables*|openssl*|zlib*|musl*)
+			echo ""
+			;;
+		adguardhome)
+			# Built-in dynamic Wiro LuCI service view (/usr/share/luci/menu.d/luci-app-wiro.json)
+			echo ""
+			;;
+		51ddns-agent) echo "51ddns" ;;
+		cpulimit-ng) echo "cpulimit" ;;
+		cups) echo "cupsd" ;;
+		ddns-scripts*) echo "ddns" ;;
+		etherwake) echo "wol" ;;
+		ksmbd-server) echo "ksmbd" ;;
+		miniupnpd*) echo "upnp" ;;
+		qBittorrent-EE) echo "qbittorrent-ee" ;;
+		qBittorrent-static) echo "qbittorrent" ;;
+		routergo) echo "routerdog" ;;
+		samba4-server) echo "samba4" ;;
+		shairport-sync-*) echo "airplay2" ;;
+		softethervpn5-*) echo "softether" ;;
+		sqm-scripts*) echo "sqm" ;;
+		tailscale) echo "tailscale-community" ;;
+		transmission-daemon*) echo "transmission" ;;
+		unbound-daemon*) echo "unbound" ;;
+		vsftpd-alt|vsftpd) echo "vsftpd" ;;
+		*) echo "$1" ;;
+	esac
+}
+
+case "$opkg_cmd" in
+	install)
+		if [ "$rc" -eq 0 ]; then
+			_fixup_adguardhome
+			if [ -z "$_WIRO_OPKG_COMPANION" ]; then
+				extra_pkgs=""
+				for tgt in $opkg_targets; do
+					pkg_base="$tgt"
+					case "$tgt" in
+						*.ipk)
+							pkg_base="$(basename "$tgt" | sed 's/_.*//')"
+							;;
+						*/*)
+							continue
+							;;
+					esac
+					# If user installed luci-app-<x> directly, also pull luci-i18n-<x>-zh-cn if available
+					case "$pkg_base" in
+						luci-app-*)
+							sh_name="${pkg_base#luci-app-}"
+							i18n_pkg="luci-i18n-${sh_name}-zh-cn"
+							if ! _pkg_is_installed "$i18n_pkg" && _pkg_in_lists "$i18n_pkg"; then
+								extra_pkgs="$extra_pkgs $i18n_pkg"
+							fi
+							continue
+							;;
+					esac
+					short="$(_map_companion_short "$pkg_base")"
+					[ -n "$short" ] || continue
+					app_pkg="luci-app-${short}"
+					i18n_pkg="luci-i18n-${short}-zh-cn"
+					if ! _pkg_is_installed "$app_pkg" && _pkg_in_lists "$app_pkg"; then
+						extra_pkgs="$extra_pkgs $app_pkg"
+						if ! _pkg_is_installed "$i18n_pkg" && _pkg_in_lists "$i18n_pkg"; then
+							extra_pkgs="$extra_pkgs $i18n_pkg"
+						fi
+					fi
+				done
+				if [ -n "$extra_pkgs" ]; then
+					echo "[Wiro] Auto-installing LuCI menu companion package(s):$extra_pkgs"
+					_WIRO_OPKG_COMPANION=1 /bin/opkg.real install $extra_pkgs || true
+				fi
+			fi
+		fi
+		;;
+	upgrade)
+		[ "$rc" -eq 0 ] && _fixup_adguardhome
+		;;
+	remove)
+		_cleanup_adguardhome_if_removed
+		;;
+esac
+
+case "$opkg_cmd" in
+	install|remove|upgrade)
+		rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache/* 2>/dev/null || true
+		[ -f /usr/lib/opkg/status ] && touch /usr/lib/opkg/status 2>/dev/null || true
+		date +%s > /tmp/wiro_menu_ver 2>/dev/null || true
+		if [ -f /tmp/run/rpcd.pid ]; then
+			kill -HUP "$(cat /tmp/run/rpcd.pid 2>/dev/null)" 2>/dev/null || true
+		fi
+		;;
+esac
+
+exit $rc

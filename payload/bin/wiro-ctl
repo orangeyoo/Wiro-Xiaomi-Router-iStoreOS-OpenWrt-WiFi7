@@ -327,6 +327,8 @@ start_host_bridge() {
                                 cp -a "$CHROOT_DIR/etc/config" "$UP_TMP/config" 2>/dev/null || true
                                 cp -a "$CHROOT_DIR/etc/shadow" "$UP_TMP/shadow" 2>/dev/null || true
                                 cp -a "$CHROOT_DIR/etc/openclash" "$UP_TMP/openclash" 2>/dev/null || true
+                                cp -a "$CHROOT_DIR/etc/adguardhome.yaml" "$UP_TMP/adguardhome.yaml" 2>/dev/null || true
+                                cp -a "$CHROOT_DIR/etc/adguardhome" "$UP_TMP/adguardhome" 2>/dev/null || true
                                 kill_chroot_procs
                                 umount_chroot
                                 PARENT_DIR="$(dirname "$CHROOT_DIR")"
@@ -338,6 +340,8 @@ start_host_bridge() {
                                     [ -d "$UP_TMP/config" ] && cp -af "$UP_TMP/config/." "$CHROOT_DIR/etc/config/" 2>/dev/null || true
                                     [ -f "$UP_TMP/shadow" ] && cp -af "$UP_TMP/shadow" "$CHROOT_DIR/etc/shadow" 2>/dev/null || true
                                     [ -d "$UP_TMP/openclash" ] && cp -af "$UP_TMP/openclash" "$CHROOT_DIR/etc/" 2>/dev/null || true
+                                    [ -f "$UP_TMP/adguardhome.yaml" ] && cp -af "$UP_TMP/adguardhome.yaml" "$CHROOT_DIR/etc/adguardhome.yaml" 2>/dev/null || true
+                                    [ -d "$UP_TMP/adguardhome" ] && cp -af "$UP_TMP/adguardhome" "$CHROOT_DIR/etc/" 2>/dev/null || true
                                 else
                                     rm -rf "$NEW_DIR"
                                 fi
@@ -405,6 +409,9 @@ do_start() {
 }
 
 do_stop() {
+    while iptables -t nat -D PREROUTING -i br-lan -j WIRO_ADG_DNS 2>/dev/null; do :; done
+    iptables -t nat -F WIRO_ADG_DNS 2>/dev/null || true
+    iptables -t nat -X WIRO_ADG_DNS 2>/dev/null || true
     unpatch_header
     unpatch_nginx
     unpatch_ota

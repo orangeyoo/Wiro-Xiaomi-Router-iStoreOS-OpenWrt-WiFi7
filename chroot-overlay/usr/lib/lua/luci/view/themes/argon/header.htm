@@ -54,12 +54,14 @@
 
 	-- Brand name
 	local brand_name = "Wiro iStoreOS"
+	local opkg_st = fs.stat("/usr/lib/opkg/status")
+	local pkg_stamp = tostring((opkg_st and opkg_st.mtime) or ver.luciversion)
 -%>
 <!DOCTYPE html>
 <html lang="<%=luci.i18n.context.lang%>">
 
 <head>
-<script>try{if(sessionStorage.getItem("wiro_mv")!=="6"){sessionStorage.clear();sessionStorage.setItem("wiro_mv","6");}}catch(e){}</script>
+<script>try{if(sessionStorage.getItem("wiro_mv")!=="7"){sessionStorage.clear();sessionStorage.setItem("wiro_mv","7");}}catch(e){}</script>
 	<meta charset="utf-8">
 	<title>
 		<%=striptags( (boardinfo.hostname or "?") .. ( (node and node.title) and ' - ' .. translate(node.title) or '')) %>
@@ -117,7 +119,7 @@
 	</style>
 	<% end -%>
 	<script src="<%=media%>/js/polyfill.min.js?v=2.3.2"></script>
-	<script src="<%=url('admin/translations', luci.i18n.context.lang)%>?v=<%=ver.luciversion%>"></script>
+	<script src="<%=url('admin/translations', luci.i18n.context.lang)%>?v=<%=ver.luciversion%>-<%=pkg_stamp%>"></script>
 	<script src="<%=resource%>/cbi.js?v=<%=ver.luciversion%>"></script>
 	<script>try{var _s=JSON.parse(sessionStorage.getItem('luci-session-store')||'{}');for(var _k in _s)if(_s[_k])delete _s[_k].menu;sessionStorage.setItem('luci-session-store',JSON.stringify(_s));}catch(e){}</script>
 	<script src="<%=resource%>/luci.js?v=<%=ver.luciversion%>"></script>
