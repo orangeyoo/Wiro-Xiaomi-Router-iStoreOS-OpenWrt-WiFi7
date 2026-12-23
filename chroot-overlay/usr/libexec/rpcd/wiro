@@ -23,6 +23,15 @@ case "$1" in
                     tv="$(cat "$z/temp" 2>/dev/null | tr -d '\r\n')"
                     tn="$(cat "$z/type" 2>/dev/null | tr -d '\r\n')"
                     [ -n "$tv" ] || continue
+                    # Normalize unit: Linux 5.4 QSDK tsens may report C (e.g. 60) or 0.1C (e.g. 600), Linux 6.6 reports mC (60000)
+                    case "$tv" in
+                        *[!0-9-]*) continue ;;
+                    esac
+                    if [ "$tv" -gt 0 ] && [ "$tv" -lt 200 ]; then
+                        tv=$((tv * 1000))
+                    elif [ "$tv" -ge 200 ] && [ "$tv" -lt 1500 ]; then
+                        tv=$((tv * 100))
+                    fi
                     [ "$first" = "0" ] && printf ','
                     first=0
                     printf '{"name":"%s","mc":%s}' "$(j_esc "$tn")" "$tv"

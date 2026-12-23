@@ -39,7 +39,7 @@ return view.extend({
 				E('table', { 'class': 'table' }, rows)
 			]),
 			E('div', { 'class': 'cbi-section' }, [
-				E('h3', {}, '高通 IPQ5424 原厂硬件加速引擎'),
+				E('h3', {}, '小米原厂硬件加速引擎'),
 				E('div', { 'class': 'cbi-section-descr' }, '已由小米原厂 6.6.47 内核自动接管高通闭源 PPE / ECM / SFE 硬件加速，无需开启开源版 TurboACC，满血跑满 2.5G 与 Wi-Fi 7。')
 			]),
 			E('div', { 'class': 'cbi-section' }, [

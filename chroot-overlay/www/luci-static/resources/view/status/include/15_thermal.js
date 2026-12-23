@@ -10,7 +10,7 @@ var callWiroThermal = rpc.declare({
 });
 
 return baseclass.extend({
-	title: _('芯片实时温度（高通 IPQ5424）'),
+	title: _('芯片实时温度'),
 
 	load: function() {
 		return callWiroThermal();

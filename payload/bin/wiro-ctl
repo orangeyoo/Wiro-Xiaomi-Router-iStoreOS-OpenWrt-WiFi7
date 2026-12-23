@@ -232,20 +232,23 @@ mount_chroot() {
     # Auto-detect Xiaomi router hardware model for chroot hostname & system.board
     hw="$(uci -q -c /usr/share/xiaoqiang get xiaoqiang_version.version.HARDWARE 2>/dev/null | tr 'a-z' 'A-Z' || true)"
     case "$hw" in
-        RP09) model="BE7200 Pro" ;;
-        RP04) model="BE10000 Pro" ;;
-        RD08) model="BE6500 Pro" ;;
-        RD09) model="BE7000" ;;
-        RC01) model="BE10000" ;;
-        RN02) model="BE6500" ;;
-        RN04) model="全屋路由 BE3600 Pro" ;;
-        RN01) model="BE3600 Pro" ;;
-        RB06) model="AX6000" ;;
-        RA70) model="AX9000" ;;
-        *) model="${hw:+Xiaomi $hw}"; model="${model:-Xiaomi Router}" ;;
+        RP09) model="BE7200 Pro"; tgt="ipq54xx/generic" ;;
+        RP04) model="BE10000 Pro"; tgt="ipq95xx/generic" ;;
+        RD08) model="BE6500 Pro"; tgt="ipq53xx/generic" ;;
+        RC06|RD09) model="BE7000"; tgt="ipq95xx/generic" ;;
+        RC01) model="BE10000"; tgt="ipq95xx/generic" ;;
+        RN02) model="BE6500"; tgt="ipq53xx/generic" ;;
+        RN04) model="全屋路由 BE3600 Pro"; tgt="ipq53xx/generic" ;;
+        RN01) model="BE3600 Pro"; tgt="ipq53xx/generic" ;;
+        RB06) model="AX6000"; tgt="ipq50xx/generic" ;;
+        RA70) model="AX9000"; tgt="ipq807x/generic" ;;
+        *) model="${hw:+Xiaomi $hw}"; model="${model:-Xiaomi Router}"; tgt="aarch64/generic" ;;
     esac
     printf '%s\n' "$model" > "$CHROOT_DIR/tmp/wiro_model"
     printf '%s\n' "${hw:-UNKNOWN}" > "$CHROOT_DIR/tmp/wiro_hw"
+    if [ -f "$CHROOT_DIR/etc/openwrt_release" ]; then
+        sed -i "s|^DISTRIB_TARGET=.*|DISTRIB_TARGET=\"${tgt}\"|" "$CHROOT_DIR/etc/openwrt_release" 2>/dev/null || true
+    fi
 
     # Sync DNS resolvers from host (with public China DNS fallback)
     if [ -s /tmp/resolv.conf.auto ]; then

@@ -1,0 +1,80 @@
+#!/bin/sh
+# Signature: orangeyoo@50848 | Version: orangeyoo@mi
+case "$1" in
+    list)
+        printf "{\"board\":{},\"info\":{}}\n"
+        ;;
+    call)
+        case "$2" in
+            board)
+                k="$(uname -r 2>/dev/null || echo 6.6.47)"
+                hw="$(cat /tmp/wiro_hw 2>/dev/null | tr -d "\r\n" | tr 'a-z' 'A-Z')"
+                m="$(cat /tmp/wiro_model 2>/dev/null | tr -d "\r\n")"
+                [ -z "$m" ] && m="$(uci -q get system.@system[0].hostname 2>/dev/null || echo "Xiaomi Router")"
+                full_m="Xiaomi ${m}"
+                [ -n "$hw" ] && [ "$hw" != "UNKNOWN" ] && full_m="Xiaomi ${m} (${hw})"
+                [ -f /etc/openwrt_release ] && . /etc/openwrt_release
+
+                # Dynamically detect real Qualcomm / MediaTek SoC & target across Xiaomi ARM64 models
+                soc=""
+                tgt=""
+                case "$hw" in
+                    RP09)      soc="Qualcomm IPQ5424"; tgt="ipq54xx/generic" ;;
+                    RC01|RP04) soc="Qualcomm IPQ9574"; tgt="ipq95xx/generic" ;;
+                    RC06|RD09) soc="Qualcomm IPQ9554"; tgt="ipq95xx/generic" ;;
+                    RD08)      soc="Qualcomm IPQ5322"; tgt="ipq53xx/generic" ;;
+                esac
+                if [ -z "$soc" ] && [ -r /proc/device-tree/compatible ]; then
+                    compat="$(tr '\0' ' ' < /proc/device-tree/compatible 2>/dev/null | tr 'A-Z' 'a-z')"
+                    case "$compat" in
+                        *ipq95*) soc="Qualcomm IPQ95xx"; tgt="ipq95xx/generic" ;;
+                        *ipq54*) soc="Qualcomm IPQ54xx"; tgt="ipq54xx/generic" ;;
+                        *ipq53*) soc="Qualcomm IPQ53xx"; tgt="ipq53xx/generic" ;;
+                        *ipq807*) soc="Qualcomm IPQ807x"; tgt="ipq807x/generic" ;;
+                        *ipq60*) soc="Qualcomm IPQ60xx"; tgt="ipq60xx/generic" ;;
+                        *mt798*) soc="MediaTek Filogic"; tgt="mediatek/filogic" ;;
+                    esac
+                fi
+                [ -z "$soc" ] && soc="ARMv8"
+                [ -z "$tgt" ] && tgt="${DISTRIB_TARGET:-aarch64/generic}"
+
+                printf "{\"kernel\":\"%s\",\"hostname\":\"%s\",\"system\":\"ARMv8 Processor (%s)\",\"model\":\"%s\",\"board_name\":\"xiaomi,%s\",\"rootfs_type\":\"ubifs\",\"release\":{\"distribution\":\"%s\",\"version\":\"%s\",\"revision\":\"%s\",\"target\":\"%s\",\"description\":\"%s\"}}\n" \
+                    "$k" "$m" "$soc" "$full_m" "${hw:-xiaomi}" "${DISTRIB_ID:-Wiro iStoreOS}" "${DISTRIB_RELEASE:-23.05.5}" "${DISTRIB_REVISION:-orangeyoo@mi}" "$tgt" "${DISTRIB_DESCRIPTION:-Wiro iStoreOS 23.05.5 (orangeyoo@mi)}"
+                ;;
+            info)
+                now="$(date +%s 2>/dev/null || echo 0)"
+                up="$(awk "{print int(\$1)}" /proc/uptime 2>/dev/null || echo 0)"
+                load="$(awk "{printf \"%d,%d,%d\", \$1*65536, \$2*65536, \$3*65536}" /proc/loadavg 2>/dev/null || echo 0,0,0)"
+                mem="$(awk "
+                    /^MemTotal:/{t=\$2*1024}
+                    /^MemFree:/{f=\$2*1024}
+                    /^Shmem:/{s=\$2*1024}
+                    /^Buffers:/{b=\$2*1024}
+                    /^MemAvailable:/{a=\$2*1024}
+                    /^Cached:/{c=\$2*1024}
+                    /^SwapTotal:/{st=\$2*1024}
+                    /^SwapFree:/{sf=\$2*1024}
+                    END{printf \"\\\"memory\\\":{\\\"total\\\":%.0f,\\\"free\\\":%.0f,\\\"shared\\\":%.0f,\\\"buffered\\\":%.0f,\\\"available\\\":%.0f,\\\"cached\\\":%.0f},\\\"swap\\\":{\\\"total\\\":%.0f,\\\"free\\\":%.0f}\", t, f, s, b, a, c, st, sf}
+                " /proc/meminfo 2>/dev/null)"
+                fs_json="$(/usr/bin/lua -e '
+                    local ok, nx = pcall(require, "nixio")
+                    if not ok then return end
+                    local function stat_kb(path)
+                        local s = nx.fs.statvfs(path)
+                        if not s then return 0,0,0,0 end
+                        local bs = tonumber(s.frsize or s.bsize or 4096)
+                        local tot = math.floor((bs * tonumber(s.blocks or 0)) / 1024)
+                        local fr  = math.floor((bs * tonumber(s.bfree or 0)) / 1024)
+                        local av  = math.floor((bs * tonumber(s.bavail or s.bfree or 0)) / 1024)
+                        local us  = math.max(0, tot - fr)
+                        return tot, fr, us, av
+                    end
+                    local rt, rf, ru, ra = stat_kb("/")
+                    local tt, tf, tu, ta = stat_kb("/tmp")
+                    io.write(string.format(",\"root\":{\"total\":%.0f,\"free\":%.0f,\"used\":%.0f,\"avail\":%.0f},\"tmp\":{\"total\":%.0f,\"free\":%.0f,\"used\":%.0f,\"avail\":%.0f}", rt, rf, ru, ra, tt, tf, tu, ta))
+                ' 2>/dev/null)"
+                printf "{\"localtime\":%s,\"uptime\":%s,\"load\":[%s],%s%s}\n" "$now" "$up" "$load" "$mem" "$fs_json"
+                ;;
+        esac
+        ;;
+esac
