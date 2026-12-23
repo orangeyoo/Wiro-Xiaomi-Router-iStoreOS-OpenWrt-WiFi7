@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/latest"><img src="https://img.shields.io/badge/最新版-v1.0.5-2563eb" alt="最新版"></a>
+  <a href="../../releases/latest"><img src="https://img.shields.io/badge/最新版-v1.0.6-2563eb" alt="最新版"></a>
   <a href="../../releases"><img src="https://img.shields.io/github/downloads/orangeyoo/Wiro-Xiaomi-Router-iStoreOS-OpenWrt-WiFi7/total?label=%E4%B8%8B%E8%BD%BD%E9%87%8F&color=0ea5e9" alt="下载量"></a>
   <a href="#会员群"><img src="https://img.shields.io/badge/会员群-1061612207-10b981" alt="会员群"></a>
   <img src="https://img.shields.io/badge/架构-ARM64_(aarch64)-6366f1" alt="ARM64">
