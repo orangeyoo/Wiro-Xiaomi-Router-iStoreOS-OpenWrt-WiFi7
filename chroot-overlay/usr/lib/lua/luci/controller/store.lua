@@ -976,14 +976,14 @@ local function byte_format(byte)
   end
 end
 
--- copy from /usr/libexec/rpcd/luci
+-- Wiro enhanced getBlockDevices: supports /sbin/block shim, /extdisks & /mnt USB/M.2 disks, and internal fallback
 local function getBlockDevices()
     local fs = require "nixio.fs"
+    local rv = {}
+    local count = 0
 
-    local block = io.popen("/sbin/block info", "r")
+    local block = io.popen("/sbin/block info 2>/dev/null", "r")
     if block then
-        local rv = {}
-
         while true do
             local ln = block:read("*l")
             if not ln then
@@ -992,27 +992,54 @@ local function getBlockDevices()
 
             local dev = ln:match("^/dev/(.-):")
             if dev then
-                local s = tonumber((fs.readfile("/sys/class/block/" .. dev .."/size")))
+                local s = tonumber((fs.readfile("/sys/class/block/" .. dev .. "/size")))
                 local e = {
                     dev = "/dev/" .. dev,
-                    size = s and byte_format(s * 512)
+                    size = s and byte_format(s * 512) or nil
                 }
 
-                local key, val = { }
                 for key, val in ln:gmatch([[(%w+)="(.-)"]]) do
                     e[key:lower()] = val
                 end
 
-                rv[dev] = e
+                if e.mount and (not e.size or e.size == "") then
+                    local st = fs.statvfs(e.mount)
+                    if st and st.blocks and st.frsize and st.blocks > 0 then
+                        e.size = byte_format(st.blocks * st.frsize)
+                    end
+                end
+
+                if e.mount and fs.stat(e.mount, "type") == "dir" then
+                    rv[dev] = e
+                    count = count + 1
+                end
             end
         end
-
         block:close()
-
-        return rv
-    else
-        return
     end
+
+    if count == 0 then
+        local fb = nil
+        if fs.stat("/data/other/wiro-data", "type") == "dir" then
+            fb = "/data/other/wiro-data"
+        else
+            fs.mkdirr("/opt")
+            fb = "/opt"
+        end
+        local st = fs.statvfs(fb)
+        local sz = "内置存储"
+        if st and st.bavail and st.frsize and st.bavail > 0 then
+            sz = "可用 " .. byte_format(st.bavail * st.frsize) .. " (内置存储)"
+        end
+        rv["internal"] = {
+            dev = fb,
+            mount = fb,
+            type = "internal",
+            size = sz
+        }
+    end
+
+    return rv
 end
 
 function get_block_devices()

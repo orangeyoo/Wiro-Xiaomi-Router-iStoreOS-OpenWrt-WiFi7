@@ -1,0 +1,48 @@
+#!/bin/sh
+# Signature: orangeyoo@50848 | Version: orangeyoo@mi
+# Wiro Chroot /sbin/block shim — provides OpenWrt-compatible `block info` for iStore & LuCI.
+
+cmd="${1:-info}"
+[ "$cmd" = "info" ] || exit 0
+filter="$2"
+
+awk -v filter="$filter" '
+function is_block_dev(d) {
+    return (d ~ /^\/dev\/(sd[a-z][0-9]*|nvme[0-9]+n[0-9]+p?[0-9]*|mmcblk[0-9]+p?[0-9]*|hd[a-z][0-9]*|vd[a-z][0-9]*)$/)
+}
+function is_user_mount(m) {
+    if (m == "/" || m == "/rom" || m == "/overlay" || m == "/boot" || m == "/ext_overlay") return 0
+    if (m ~ /^\/(proc|sys|dev|tmp|run|var|host)(\/|$)/) return 0
+    return (m ~ /^\/(extdisks|mnt|media|opt|data)\//)
+}
+{
+    dev = $1; mp = $2; fstype = $3
+    gsub(/\\040/, " ", mp)
+    if (!is_block_dev(dev)) next
+    if (filter != "" && dev != filter && mp != filter) next
+    if (!is_user_mount(mp)) next
+    # Prefer /extdisks/* or /mnt/* if same device is mounted multiple times
+    if (dev in seen) {
+        if (mp ~ /^\/extdisks\// && seen_mp[dev] !~ /^\/extdisks\//) {
+            seen_mp[dev] = mp
+            seen_fs[dev] = fstype
+        }
+        next
+    }
+    seen[dev] = 1
+    seen_mp[dev] = mp
+    seen_fs[dev] = fstype
+    order[++n] = dev
+}
+END {
+    for (i = 1; i <= n; i++) {
+        d = order[i]
+        mp = seen_mp[d]
+        fs = seen_fs[d]
+        if (system("[ -d \"" mp "\" ]") != 0) continue
+        lbl = mp
+        sub(/^.*\//, "", lbl)
+        printf "%s: LABEL=\"%s\" TYPE=\"%s\" MOUNT=\"%s\"\n", d, lbl, fs, mp
+    }
+}
+' /proc/mounts 2>/dev/null

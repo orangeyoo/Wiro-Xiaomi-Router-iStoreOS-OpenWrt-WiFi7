@@ -216,17 +216,24 @@ mount_chroot() {
     # Bridge host Docker socket (prefer external USB/M.2 /var/run/docker1.sock when enabled, else /var/run/docker.sock), stock Docker CLI binary, and external USB mounts
     mkdir -p "$CHROOT_DIR/tmp/run" "$CHROOT_DIR/mnt"
     bind_docker_sock
-    if [ -x /data/docker/docker ]; then
-        mkdir -p "$CHROOT_DIR/usr/bin"
-        [ -f "$CHROOT_DIR/usr/bin/docker" ] || touch "$CHROOT_DIR/usr/bin/docker"
-        is_mounted "$CHROOT_DIR/usr/bin/docker" || mount --bind /data/docker/docker "$CHROOT_DIR/usr/bin/docker"
-    fi
+    for dbin in /data/docker/docker /usr/bin/docker /usr/sbin/docker /opt/docker/docker; do
+        if [ -x "$dbin" ]; then
+            mkdir -p "$CHROOT_DIR/usr/bin"
+            [ -f "$CHROOT_DIR/usr/bin/docker" ] || touch "$CHROOT_DIR/usr/bin/docker"
+            is_mounted "$CHROOT_DIR/usr/bin/docker" || mount --bind "$dbin" "$CHROOT_DIR/usr/bin/docker"
+            break
+        fi
+    done
     if [ -d /mnt ]; then
         is_mounted "$CHROOT_DIR/mnt" || mount --bind /mnt "$CHROOT_DIR/mnt"
     fi
     if [ -d /extdisks ]; then
         mkdir -p "$CHROOT_DIR/extdisks"
         is_mounted "$CHROOT_DIR/extdisks" || mount --bind /extdisks "$CHROOT_DIR/extdisks"
+    fi
+    if [ -d /data/other ]; then
+        mkdir -p /data/other/wiro-data "$CHROOT_DIR/data/other/wiro-data"
+        is_mounted "$CHROOT_DIR/data/other/wiro-data" || mount --bind /data/other/wiro-data "$CHROOT_DIR/data/other/wiro-data"
     fi
 
     # Auto-detect Xiaomi router hardware model for chroot hostname & system.board
@@ -287,7 +294,7 @@ kill_chroot_procs() {
 
 umount_chroot() {
     for m in "$CHROOT_DIR/etc/config/firewall" "$CHROOT_DIR/etc/config/dhcp" \
-             "$CHROOT_DIR/extdisks" "$CHROOT_DIR/mnt" "$CHROOT_DIR/usr/bin/docker" \
+             "$CHROOT_DIR/data/other/wiro-data" "$CHROOT_DIR/extdisks" "$CHROOT_DIR/mnt" "$CHROOT_DIR/usr/bin/docker" \
              "$CHROOT_DIR/tmp/run/docker1.sock" "$CHROOT_DIR/tmp/run/docker.sock" \
              "$CHROOT_DIR/host/data/wiro" "$CHROOT_DIR/host/tmp" "$CHROOT_DIR/host/etc/config" \
              "$CHROOT_DIR/dev/pts" "$CHROOT_DIR/dev" "$CHROOT_DIR/sys" "$CHROOT_DIR/proc" "$CHROOT_DIR/tmp"; do
@@ -360,6 +367,10 @@ start_host_bridge() {
             fi
             if [ -S /var/run/docker1.sock ] && [ "$(cat "$WIRO_RUN/docker_sock.src" 2>/dev/null || true)" != "/var/run/docker1.sock" ]; then
                 bind_docker_sock >/dev/null 2>&1 || true
+                rm -rf "$CHROOT_DIR/tmp/luci-indexcache"* 2>/dev/null || true
+            elif [ -S /var/run/docker.sock ] && [ ! -s "$WIRO_RUN/docker_sock.src" ]; then
+                bind_docker_sock >/dev/null 2>&1 || true
+                rm -rf "$CHROOT_DIR/tmp/luci-indexcache"* 2>/dev/null || true
             fi
             sleep 1
         done
