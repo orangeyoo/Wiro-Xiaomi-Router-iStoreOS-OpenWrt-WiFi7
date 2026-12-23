@@ -37,8 +37,8 @@
 | **Xiaomi BE7200 Pro** | `RP09` | **512 MB** (`/data/other` direct install) | **Hardware-Verified (Full E2E)** |
 | **Xiaomi BE10000 Pro** | `RP04` | **512 MB** (direct install + M.2 / USB) | Supported (Auto USB/M.2 Docker) |
 | **Xiaomi BE6500 Pro** | `RD08` | **512 MB** (`/data/other` direct install) | Supported (MiHome Hub Protected) |
-| **Xiaomi BE10000** | `RC01` | **256 MB (<512 MB · Requires `ext4` USB drive)** | Supported (10G/2.5G Auto-Detect) |
-| **Xiaomi BE7000** | `RC06` / `RD09` | **128 MB (<512 MB · Requires `ext4` USB drive)** | Supported (Requires `ext4` USB drive) |
+| **Xiaomi BE10000** | `RC01` | **256 MB (<512 MB · Requires `ext4` USB drive)** | **Hardware-Verified** |
+| **Xiaomi BE7000** | `RC06` / `RD09` | **128 MB (<512 MB · Requires `ext4` USB drive)** | **Hardware-Verified** |
 
 ## Screenshots
 

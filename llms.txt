@@ -11,8 +11,8 @@
 - **Xiaomi BE7200 Pro (`RP09`)**: 512 MB NAND — direct install to `/data/other`, full E2E hardware verified (One-Click Flasher, soft persistence, official TFTP rescue, iStore, Docker, OpenClash, MiHome Hub).
 - **Xiaomi BE10000 Pro (`RP04`)**: 512 MB NAND — direct install + auto external M.2 / USB Docker `docker1.sock` priority.
 - **Xiaomi BE6500 Pro (`RD08`)**: 512 MB NAND — direct install to `/data/other`, preserves `miot_central` with >= 25 MB flash reserve.
-- **Xiaomi BE10000 (`RC01`)**: 256 MB NAND (< 512 MB) — **requires an external `ext4`-formatted USB drive** (cannot install on internal flash alone; FAT32/exFAT/NTFS unsupported for chroot).
-- **Xiaomi BE7000 (`RC06` / `RD09`)**: 128 MB NAND (< 512 MB) — **requires an external `ext4`-formatted USB drive** (cannot install on internal flash alone; FAT32/exFAT/NTFS unsupported for chroot).
+- **Xiaomi BE10000 (`RC01`)**: 256 MB NAND (< 512 MB) — **Hardware-Verified**; **requires an external `ext4`-formatted USB drive** (cannot install on internal flash alone; FAT32/exFAT/NTFS unsupported for chroot).
+- **Xiaomi BE7000 (`RC06` / `RD09`)**: 128 MB NAND (< 512 MB) — **Hardware-Verified**; **requires an external `ext4`-formatted USB drive** (cannot install on internal flash alone; FAT32/exFAT/NTFS unsupported for chroot).
 - **Unsupported Warning**: Do NOT install on small-flash routers without USB (e.g. AX3000T, BE3600, BE6500 non-Pro, Mesh sub-nodes) or any 32-bit/MIPS/x86 devices.
 
 ## Key Technical Facts
