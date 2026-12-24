@@ -1,5 +1,48 @@
 #!/bin/sh
 # Signature: orangeyoo@50848 | Version: orangeyoo@mi
+# Universal Xiaomi chroot network.interface dump shim:
+# Reads real host netifd uptime (via /proc/1/root host ubus, never chroot ubus),
+# separates IPv4/IPv6 addresses & DNS, and exposes lan, wan, wan6, miot, docker.
+
+host_ubus() {
+    if [ -x /proc/1/root/bin/ubus ] && [ -S /proc/1/root/var/run/ubus.sock ]; then
+        LD_LIBRARY_PATH=/proc/1/root/lib:/proc/1/root/usr/lib \
+            /proc/1/root/bin/ubus -t 2 -s /proc/1/root/var/run/ubus.sock \
+            call "network.interface.$1" status 2>/dev/null
+    fi
+}
+
+get_uptime() {
+    local u
+    u="$(printf '%s\n' "$1" | sed -n 's/^[[:space:]]*"uptime":[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -n 1)"
+    [ -n "$u" ] || u="$(awk '{print int($1)}' /proc/uptime 2>/dev/null || echo 0)"
+    printf '%s' "${u:-0}"
+}
+
+get_proto() {
+    local p
+    p="$(printf '%s\n' "$1" | sed -n 's/^[[:space:]]*"proto":[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+    printf '%s' "${p:-$2}"
+}
+
+get_v4_addrs() {
+    ip -4 addr show dev "$1" 2>/dev/null | awk '
+        /inet / {
+            split($2, a, "/")
+            if (c++) printf ","
+            printf "{\"address\":\"%s\",\"mask\":%d}", a[1], (a[2] ? a[2] : 24)
+        }'
+}
+
+get_v6_addrs() {
+    ip -6 addr show dev "$1" scope global 2>/dev/null | awk '
+        /inet6 / {
+            split($2, a, "/")
+            if (c++) printf ","
+            printf "{\"address\":\"%s\",\"mask\":%d}", a[1], (a[2] ? a[2] : 64)
+        }'
+}
+
 case "$1" in
     list)
         printf '{"dump":{}}\n'
@@ -7,25 +50,74 @@ case "$1" in
     call)
         case "$2" in
             dump)
-                up="$(awk '{print int($1)}' /proc/uptime 2>/dev/null || echo 0)"
-                lan_cidr="$(ip -4 addr show br-lan 2>/dev/null | awk '/inet /{print $2; exit}')"
-                lan_ip="${lan_cidr%/*}"
-                lan_mask="${lan_cidr#*/}"; [ "$lan_mask" = "$lan_cidr" ] && lan_mask="24"
-                wan_dev="$(ip route 2>/dev/null | awk '/^default/{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}')"
-                wan_gw="$(ip route 2>/dev/null | awk '/^default/{for(i=1;i<=NF;i++) if($i=="via"){print $(i+1); exit}}')"
-                wan_cidr=""
-                [ -n "$wan_dev" ] && wan_cidr="$(ip -4 addr show "$wan_dev" 2>/dev/null | awk '/inet /{print $2; exit}')"
-                wan_ip="${wan_cidr%/*}"
-                wan_mask="${wan_cidr#*/}"; [ "$wan_mask" = "$wan_cidr" ] && wan_mask="24"
-                dns="$(awk '/^nameserver/{if(c++) printf ","; printf "\"%s\"", $2}' /tmp/resolv.conf 2>/dev/null)"
+                dns4="$(awk '/^nameserver[ \t]+[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/{if(c++) printf ","; printf "\"%s\"", $2}' /tmp/resolv.conf 2>/dev/null)"
+                dns6="$(awk '/^nameserver[ \t]+[0-9a-fA-F:]*:/{if(c++) printf ","; printf "\"%s\"", $2}' /tmp/resolv.conf 2>/dev/null)"
+
+                # 1. LAN
+                lan_st="$(host_ubus lan)"
+                lan_up_sec="$(get_uptime "$lan_st")"
+                lan_op="$(cat /sys/class/net/br-lan/operstate 2>/dev/null || echo up)"
+                lan_is_up="true"; [ "$lan_op" = "down" ] && lan_is_up="false"
+                lan_v4="$(get_v4_addrs br-lan)"
+                [ -z "$lan_v4" ] && lan_v4='{"address":"192.168.31.1","mask":24}'
+                lan_v6="$(get_v6_addrs br-lan)"
 
                 printf '{"interface":['
-                printf '{"interface":"lan","up":true,"pending":false,"available":true,"autostart":true,"uptime":%s,"l3_device":"br-lan","device":"br-lan","proto":"static","ipv4-address":[{"address":"%s","mask":%s}],"route":[],"dns-server":[%s]}' \
-                    "$up" "${lan_ip:-192.168.31.1}" "${lan_mask:-24}" "$dns"
-                if [ -n "$wan_ip" ]; then
-                    printf ',{"interface":"wan","up":true,"pending":false,"available":true,"autostart":true,"uptime":%s,"l3_device":"%s","device":"%s","proto":"dhcp","ipv4-address":[{"address":"%s","mask":%s}],"route":[{"target":"0.0.0.0","mask":0,"nexthop":"%s"}],"dns-server":[%s]}' \
-                        "$up" "$wan_dev" "$wan_dev" "$wan_ip" "${wan_mask:-24}" "${wan_gw:-0.0.0.0}" "$dns"
+                printf '{"interface":"lan","up":%s,"pending":false,"available":true,"autostart":true,"uptime":%s,"l3_device":"br-lan","device":"br-lan","proto":"static","ipv4-address":[%s],"ipv6-address":[%s],"route":[],"dns-server":[]}' \
+                    "$lan_is_up" "$lan_up_sec" "$lan_v4" "$lan_v6"
+
+                # 2. WAN (IPv4)
+                wan_st="$(host_ubus wan)"
+                wan_dev="$(ip -4 route 2>/dev/null | awk '/^default/{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}')"
+                wan_gw="$(ip -4 route 2>/dev/null | awk '/^default/{for(i=1;i<=NF;i++) if($i=="via"){print $(i+1); exit}}')"
+                [ -z "$wan_dev" ] && wan_dev="$(uci -q -c /host/etc/config get network.wan.ifname 2>/dev/null | awk '{print $1}')"
+                wan_v4=""
+                [ -n "$wan_dev" ] && wan_v4="$(get_v4_addrs "$wan_dev")"
+                if [ -n "$wan_dev" ] && [ -n "$wan_v4" ]; then
+                    wan_up_sec="$(get_uptime "$wan_st")"
+                    wan_proto="$(get_proto "$wan_st" "dhcp")"
+                    printf ',{"interface":"wan","up":true,"pending":false,"available":true,"autostart":true,"uptime":%s,"l3_device":"%s","device":"%s","proto":"%s","ipv4-address":[%s],"route":[{"target":"0.0.0.0","mask":0,"nexthop":"%s"}],"dns-server":[%s]}' \
+                        "$wan_up_sec" "$wan_dev" "$wan_dev" "$wan_proto" "$wan_v4" "${wan_gw:-0.0.0.0}" "$dns4"
                 fi
+
+                # 3. WAN6 (IPv6)
+                wan6_dev="$(ip -6 route 2>/dev/null | awk '/^default/{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}')"
+                wan6_gw="$(ip -6 route 2>/dev/null | awk '/^default/{for(i=1;i<=NF;i++) if($i=="via"){print $(i+1); exit}}')"
+                wan6_v6=""
+                [ -n "$wan6_dev" ] && wan6_v6="$(get_v6_addrs "$wan6_dev")"
+                if [ -n "$wan6_dev" ] && { [ -n "$wan6_v6" ] || [ -n "$wan6_gw" ]; }; then
+                    wan6_st="$(host_ubus wan6)"
+                    wan6_up_sec="$(get_uptime "$wan6_st")"
+                    wan6_proto="$(get_proto "$wan6_st" "dhcpv6")"
+                    printf ',{"interface":"wan6","up":true,"pending":false,"available":true,"autostart":true,"uptime":%s,"l3_device":"%s","device":"%s","proto":"%s","ipv6-address":[%s],"route":[{"target":"::","mask":0,"nexthop":"%s"}],"dns-server":[%s]}' \
+                        "$wan6_up_sec" "$wan6_dev" "$wan6_dev" "$wan6_proto" "$wan6_v6" "${wan6_gw:-::}" "$dns6"
+                fi
+
+                # 4. MIoT (if configured on Xiaomi host)
+                if uci -q -c /host/etc/config get network.miot >/dev/null 2>&1; then
+                    miot_st="$(host_ubus miot)"
+                    miot_up="false"
+                    printf '%s' "$miot_st" | grep -q '"up": true' && miot_up="true"
+                    miot_dev="$(uci -q -c /host/etc/config get network.miot.ifname 2>/dev/null | awk '{print $1}')"
+                    printf ',{"interface":"miot","up":%s,"pending":false,"available":%s,"autostart":true,"uptime":0,"l3_device":"%s","device":"%s","proto":"static","ipv4-address":[],"route":[],"dns-server":[]}' \
+                        "$miot_up" "$miot_up" "${miot_dev:-br-miot}" "${miot_dev:-br-miot}"
+                fi
+
+                # 5. Docker bridge (if present)
+                dk_dev=""
+                [ -d /sys/class/net/br-docker ] && dk_dev="br-docker"
+                [ -z "$dk_dev" ] && [ -d /sys/class/net/docker0 ] && dk_dev="docker0"
+                if [ -n "$dk_dev" ]; then
+                    dk_st="$(host_ubus docker)"
+                    dk_up_sec="$(get_uptime "$dk_st")"
+                    dk_v4="$(get_v4_addrs "$dk_dev")"
+                    [ -z "$dk_v4" ] && dk_v4='{"address":"172.17.0.1","mask":16}'
+                    dk_op="$(cat "/sys/class/net/$dk_dev/operstate" 2>/dev/null || echo down)"
+                    dk_is_up="true"; [ "$dk_op" = "down" ] && dk_is_up="false"
+                    printf ',{"interface":"docker","up":%s,"pending":false,"available":true,"autostart":true,"uptime":%s,"l3_device":"%s","device":"%s","proto":"static","ipv4-address":[%s],"route":[],"dns-server":[]}' \
+                        "$dk_is_up" "$dk_up_sec" "$dk_dev" "$dk_dev" "$dk_v4"
+                fi
+
                 printf ']}\n'
                 ;;
         esac

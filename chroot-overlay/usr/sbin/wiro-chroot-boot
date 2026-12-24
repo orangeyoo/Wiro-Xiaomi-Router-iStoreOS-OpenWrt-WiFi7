@@ -1,8 +1,82 @@
 #!/bin/sh
 # Signature: orangeyoo@50848 | Version: orangeyoo@mi
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-mkdir -p /tmp/run /var/run/ubus /var/lock /tmp/log /tmp/state /tmp/luci-modulecache
+mkdir -p /tmp/run /var/run/ubus /var/lock /tmp/log /tmp/state /tmp/luci-modulecache /etc/crontabs
 rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache/* 2>/dev/null || true
+
+# Prevent unbounded rpcd log growth
+if [ -f /tmp/log/rpcd.log ] && [ "$(wc -c < /tmp/log/rpcd.log 2>/dev/null || echo 0)" -gt 1048576 ]; then
+    : > /tmp/log/rpcd.log
+fi
+
+# Always sync timezone into /tmp/TZ so chroot date & LuCI localtime match local time (default CST-8)
+tz="$(uci -q get system.@system[0].timezone 2>/dev/null | tr -d '\r\n')"
+[ -z "$tz" ] && tz="CST-8"
+printf '%s\n' "$tz" > /tmp/TZ
+rm -f /tmp/localtime 2>/dev/null || true
+
+# Sync read-only snapshots of Xiaomi host network/wireless/dhcp configs for LuCI status views
+for cfg in network wireless dhcp; do
+    if [ -f "/host/etc/config/$cfg" ] && [ ! -L "/etc/config/$cfg" ]; then
+        cp -f "/host/etc/config/$cfg" "/etc/config/$cfg" 2>/dev/null || true
+    fi
+done
+
+# Link Xiaomi host crontab so LuCI Scheduled Tasks displays & edits real host crontab
+if [ -f /proc/1/root/etc/crontabs/root ] && [ ! -L /etc/crontabs/root ]; then
+    [ -s /etc/crontabs/root ] && mv /etc/crontabs/root /tmp/crontabs.root.bak 2>/dev/null || rm -f /etc/crontabs/root
+    ln -sf /proc/1/root/etc/crontabs/root /etc/crontabs/root 2>/dev/null || true
+fi
+
+# Dynamically generate /etc/board.json matching the actual Xiaomi router model & ethernet ports
+hw_u="$(cat /tmp/wiro_hw 2>/dev/null | tr -d '\r\n' | tr 'a-z' 'A-Z')"
+hw_l="$(printf '%s' "${hw_u:-xiaomi}" | tr 'A-Z' 'a-z')"
+model="$(cat /tmp/wiro_model 2>/dev/null | tr -d '\r\n')"
+[ -z "$model" ] && model="Xiaomi Router"
+wan_dev="$(ip -4 route 2>/dev/null | awk '/^default/{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}')"
+[ -z "$wan_dev" ] && wan_dev="$(uci -q -c /host/etc/config get network.wan.ifname 2>/dev/null | awk '{print $1}')"
+[ -z "$wan_dev" ] && [ -d /sys/class/net/eth0 ] && wan_dev="eth0"
+
+lan_ports_json=""
+if [ -d /sys/class/net/br-lan/brif ]; then
+    for p in /sys/class/net/br-lan/brif/eth*; do
+        [ -e "$p" ] || continue
+        bn="$(basename "$p")"
+        [ "$bn" = "$wan_dev" ] && continue
+        [ -n "$lan_ports_json" ] && lan_ports_json="${lan_ports_json}, "
+        lan_ports_json="${lan_ports_json}\"${bn}\""
+    done
+fi
+if [ -z "$lan_ports_json" ]; then
+    for p in /sys/class/net/eth*; do
+        [ -d "$p" ] || continue
+        bn="$(basename "$p")"
+        [ "$bn" = "$wan_dev" ] && continue
+        [ -n "$lan_ports_json" ] && lan_ports_json="${lan_ports_json}, "
+        lan_ports_json="${lan_ports_json}\"${bn}\""
+    done
+fi
+[ -z "$lan_ports_json" ] && lan_ports_json='"eth1", "eth2", "eth3", "eth4"'
+
+cat << EOF > /etc/board.json
+{
+	"model": {
+		"id": "xiaomi,${hw_l}",
+		"name": "Xiaomi ${model}${hw_u:+ (${hw_u})}"
+	},
+	"network": {
+		"lan": {
+			"ports": [ ${lan_ports_json} ],
+			"protocol": "static"
+		}${wan_dev:+,
+		"wan": {
+			"device": "${wan_dev}",
+			"protocol": "dhcp"
+		}}
+	}
+}
+EOF
+chmod 0644 /etc/board.json 2>/dev/null || true
 
 /sbin/ubusd -s /var/run/ubus/ubus.sock >/tmp/log/ubusd.log 2>&1 &
 echo $! > /tmp/run/ubusd.pid
@@ -29,7 +103,10 @@ if [ -x /usr/sbin/FastNet ]; then
     FASTNET_CARD_SOCKET=/var/run/fastnet-card.sock FASTNET_CARD_STATE=/etc/fastnet/card-state.json /usr/sbin/FastNet web --addr 0.0.0.0:3200 --no-open >/tmp/log/fastnet.log 2>&1 &
     echo $! > /tmp/run/fastnet.pid
 fi
-/usr/sbin/uhttpd -f -h /www -r Wiro-BE7200Pro -x /cgi-bin -u /ubus -t 60 -T 30 -k 20 -A 1 -n 3 -N 100 -R -p 0.0.0.0:8899 -p [::]:8899 >/tmp/log/uhttpd.log 2>&1 &
+
+realm="Wiro-$(printf '%s' "$model" | tr -cd 'A-Za-z0-9_-')"
+[ "$realm" = "Wiro-" ] && realm="Wiro-Xiaomi"
+/usr/sbin/uhttpd -f -h /www -r "$realm" -x /cgi-bin -u /ubus -t 60 -T 30 -k 20 -A 1 -n 3 -N 100 -R -p 0.0.0.0:8899 -p [::]:8899 >/tmp/log/uhttpd.log 2>&1 &
 echo $! > /tmp/run/uhttpd.pid
 
 for s in /etc/rc.d/S*; do

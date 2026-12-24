@@ -1,0 +1,135 @@
+#!/bin/sh
+# Signature: orangeyoo@50848 | Version: orangeyoo@mi
+# Universal Xiaomi chroot network.wireless status shim:
+# Reads host /etc/config/wireless + host `iw dev` (NEVER calls chroot ubus to avoid rpcd deadlock).
+
+HOST_UCI="/host/etc/config"
+[ -f "$HOST_UCI/wireless" ] || HOST_UCI="/etc/config"
+
+case "$1" in
+    list)
+        printf '{"status":{}}\n'
+        ;;
+    call)
+        case "$2" in
+            status)
+                iw_out=""
+                if [ -x /proc/1/root/usr/sbin/iw ]; then
+                    iw_out="$(LD_LIBRARY_PATH=/proc/1/root/lib:/proc/1/root/usr/lib /proc/1/root/usr/sbin/iw dev 2>/dev/null || true)"
+                elif command -v iw >/dev/null 2>&1; then
+                    iw_out="$(iw dev 2>/dev/null || true)"
+                fi
+
+                uci_out="$(uci -q -c "$HOST_UCI" show wireless 2>/dev/null || true)"
+                [ -n "$uci_out" ] || { printf '{}\n'; exit 0; }
+
+                awk -v iw_raw="$iw_out" '
+                function jesc(s){ gsub(/\\/,"\\\\",s); gsub(/"/,"\\\"",s); gsub(/\r/,"",s); gsub(/\n/,"",s); return s }
+                function stripq(s){ q=sprintf("%c",39); gsub("^"q"|"q"$","",s); return s }
+                BEGIN {
+                    n = split(iw_raw, lines, "\n")
+                    cur = ""
+                    for (i = 1; i <= n; i++) {
+                        l = lines[i]
+                        if (l ~ /^[ \t]*Interface[ \t]+/) {
+                            sub(/^[ \t]*Interface[ \t]+/, "", l)
+                            sub(/[ \t].*/, "", l)
+                            cur = l
+                        } else if (cur != "" && l ~ /^[ \t]*channel[ \t]+/) {
+                            if (match(l, /channel[ \t]+([0-9]+)/)) {
+                                tmp = substr(l, RSTART, RLENGTH)
+                                sub(/^channel[ \t]+/, "", tmp)
+                                iw_ch[cur] = tmp
+                            }
+                            if (match(l, /\(([0-9]+)[ \t]+MHz\)/)) {
+                                tmp = substr(l, RSTART, RLENGTH)
+                                gsub(/[^0-9]/, "", tmp)
+                                iw_freq[cur] = tmp + 0
+                            }
+                            if (match(l, /width:[ \t]+([0-9]+)/)) {
+                                tmp = substr(l, RSTART, RLENGTH)
+                                gsub(/[^0-9]/, "", tmp)
+                                iw_w[cur] = tmp + 0
+                            }
+                        }
+                    }
+                }
+                /^wireless\.[^.=]+=wifi-device$/ {
+                    split($0, a, "."); split(a[2], b, "=")
+                    devs[++nd] = b[1]
+                }
+                /^wireless\.[^.=]+=wifi-iface$/ {
+                    split($0, a, "."); split(a[2], b, "=")
+                    ifs[++ni] = b[1]
+                }
+                /^wireless\.[^.=]+\.[^=]+=/ {
+                    split($0, a, "."); sec = a[2]
+                    rest = substr($0, length("wireless." sec ".") + 1)
+                    eq = index(rest, "=")
+                    val[sec, substr(rest, 1, eq - 1)] = stripq(substr(rest, eq + 1))
+                }
+                END {
+                    printf "{"
+                    first_d = 1
+                    for (i = 1; i <= nd; i++) {
+                        d = devs[i]
+                        ch = val[d, "channel"]
+                        ht = val[d, "htmode"]
+                        band = val[d, "band"]
+                        dis = val[d, "disabled"]
+                        up = (dis == "1") ? "false" : "true"
+
+                        # Overlay real working channel / width from host iw dev
+                        for (j = 1; j <= ni; j++) {
+                            s = ifs[j]
+                            if (val[s, "device"] != d || val[s, "disabled"] == "1") continue
+                            ifn = val[s, "ifname"]
+                            if (ifn != "" && (ifn in iw_ch)) {
+                                ch = iw_ch[ifn]
+                                w = iw_w[ifn]; f = iw_freq[ifn]
+                                if (w > 0) {
+                                    if (f >= 3000) {
+                                        if (w >= 320) ht = "EHT320"
+                                        else if (w >= 160) ht = "VHT160"
+                                        else if (w >= 80) ht = "VHT80"
+                                        else if (w >= 40) ht = "HT40"
+                                        else ht = "HT20"
+                                    } else {
+                                        ht = (w >= 40) ? "HT40" : "HT20"
+                                    }
+                                }
+                                break
+                            }
+                        }
+
+                        if (!first_d) printf ","
+                        first_d = 0
+                        printf "\"%s\":{\"up\":%s,\"pending\":false,\"autostart\":true,\"disabled\":%s,\"config\":{\"channel\":\"%s\",\"htmode\":\"%s\",\"band\":\"%s\"},\"interfaces\":[", \
+                            jesc(d), up, (dis == "1" ? "true" : "false"), jesc(ch), jesc(ht), jesc(band)
+
+                        first_i = 1
+                        for (j = 1; j <= ni; j++) {
+                            s = ifs[j]
+                            if (val[s, "device"] != d) continue
+                            if (val[s, "disabled"] == "1") continue
+                            ssid = val[s, "ssid"]
+                            if (ssid == "") continue
+                            ifn = val[s, "ifname"]
+                            mode = val[s, "mode"]; if (mode == "") mode = "ap"
+                            enc = val[s, "encryption"]
+                            net = val[s, "network"]; if (net == "") net = "lan"
+                            if (!first_i) printf ","
+                            first_i = 0
+                            printf "{\"section\":\"%s\",\"ifname\":\"%s\",\"config\":{\"mode\":\"%s\",\"ssid\":\"%s\",\"encryption\":\"%s\",\"network\":[\"%s\"]}}", \
+                                jesc(s), jesc(ifn), jesc(mode), jesc(ssid), jesc(enc), jesc(net)
+                        }
+                        printf "]}"
+                    }
+                    printf "}\n"
+                }' << EOF
+$uci_out
+EOF
+                ;;
+        esac
+        ;;
+esac

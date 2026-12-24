@@ -1,6 +1,8 @@
 #!/bin/sh
 # Signature: orangeyoo@50848 | Version: orangeyoo@mi
-# Bridges real BE7200 Pro /sys/class/net/* devices to OpenWrt ubus network.device status
+# Dynamically bridges all real Xiaomi ethernet & bridge devices (/sys/class/net/eth*, br-lan, br-docker)
+# to OpenWrt ubus network.device status (compatible with BE7200 Pro, BE10000 Pro, BE10000, BE7000, BE6500 Pro).
+
 case "$1" in
     list)
         printf '{"status":{"name":"str"}}\n'
@@ -8,27 +10,67 @@ case "$1" in
     call)
         case "$2" in
             status)
-                printf '{'
-                first=1
-                for d in eth0 eth0.2 eth0.3 eth0.4 eth0.5 br-lan; do
-                    p="/sys/class/net/$d"
-                    [ -d "$p" ] || continue
+                req_name=""
+                read -r input 2>/dev/null || true
+                if [ -n "$input" ]; then
+                    req_name="$(printf '%s' "$input" | sed -n 's/.*"name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
+                fi
+
+                _emit_dev() {
+                    local d="$1"
+                    local p="/sys/class/net/$d"
+                    [ -d "$p" ] || return 1
+                    local op car mac mtu spd dup rx tx rxp txp rxe rxd txe txd mc up car_b dtype
                     op="$(cat "$p/operstate" 2>/dev/null || echo down)"
                     car="$(cat "$p/carrier" 2>/dev/null || echo 0)"
                     mac="$(cat "$p/address" 2>/dev/null || echo 00:00:00:00:00:00)"
                     mtu="$(cat "$p/mtu" 2>/dev/null || echo 1500)"
                     spd="$(cat "$p/speed" 2>/dev/null || echo 0)"
-                    [ "$spd" -lt 0 ] 2>/dev/null && spd=0
+                    case "$spd" in ''|*[!0-9]*) spd=0 ;; esac
+                    dup="$(cat "$p/duplex" 2>/dev/null | tr 'A-Z' 'a-z')"
+                    case "$dup" in full|half) ;; *) [ "$spd" -gt 0 ] && dup="full" || dup="unknown" ;; esac
                     rx="$(cat "$p/statistics/rx_bytes" 2>/dev/null || echo 0)"
                     tx="$(cat "$p/statistics/tx_bytes" 2>/dev/null || echo 0)"
                     rxp="$(cat "$p/statistics/rx_packets" 2>/dev/null || echo 0)"
                     txp="$(cat "$p/statistics/tx_packets" 2>/dev/null || echo 0)"
+                    rxe="$(cat "$p/statistics/rx_errors" 2>/dev/null || echo 0)"
+                    rxd="$(cat "$p/statistics/rx_dropped" 2>/dev/null || echo 0)"
+                    txe="$(cat "$p/statistics/tx_errors" 2>/dev/null || echo 0)"
+                    txd="$(cat "$p/statistics/tx_dropped" 2>/dev/null || echo 0)"
+                    mc="$(cat "$p/statistics/multicast" 2>/dev/null || echo 0)"
                     up="false"; [ "$op" = "up" ] || [ "$car" = "1" ] && up="true"
                     car_b="false"; [ "$car" = "1" ] && car_b="true"
+                    dtype="Network device"
+                    [ -d "$p/bridge" ] && dtype="bridge"
+
+                    printf '{"external":false,"present":true,"type":"%s","up":%s,"carrier":%s,"mtu":%s,"macaddr":"%s","speed":%s,"duplex":"%s","statistics":{"rx_bytes":%s,"tx_bytes":%s,"rx_packets":%s,"tx_packets":%s,"rx_errors":%s,"rx_dropped":%s,"tx_errors":%s,"tx_dropped":%s,"multicast":%s}}' \
+                        "$dtype" "$up" "$car_b" "$mtu" "$mac" "$spd" "$dup" "$rx" "$tx" "$rxp" "$txp" "$rxe" "$rxd" "$txe" "$txd" "$mc"
+                    return 0
+                }
+
+                if [ -n "$req_name" ]; then
+                    if [ -d "/sys/class/net/$req_name" ]; then
+                        _emit_dev "$req_name"
+                        printf '\n'
+                    else
+                        printf '{}\n'
+                    fi
+                    exit 0
+                fi
+
+                printf '{'
+                first=1
+                devs=""
+                for p in /sys/class/net/eth* /sys/class/net/br-lan /sys/class/net/br-docker /sys/class/net/docker0 /sys/class/net/pppoe-*; do
+                    [ -d "$p" ] || continue
+                    devs="$devs $(basename "$p")"
+                done
+                for d in $devs; do
+                    [ -d "/sys/class/net/$d" ] || continue
                     [ "$first" = "0" ] && printf ','
                     first=0
-                    printf '"%s":{"external":false,"present":true,"type":"Network device","up":%s,"carrier":%s,"mtu":%s,"macaddr":"%s","speed":"%s","statistics":{"rx_bytes":%s,"tx_bytes":%s,"rx_packets":%s,"tx_packets":%s}}' \
-                        "$d" "$up" "$car_b" "$mtu" "$mac" "$spd" "$rx" "$tx" "$rxp" "$txp"
+                    printf '"%s":' "$d"
+                    _emit_dev "$d"
                 done
                 printf '}\n'
                 ;;

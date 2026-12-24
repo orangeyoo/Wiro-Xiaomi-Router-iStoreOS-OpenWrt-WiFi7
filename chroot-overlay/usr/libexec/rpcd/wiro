@@ -115,26 +115,41 @@ case "$1" in
                 printf '],"mtd":['
                 awk 'NR>1 { dev=$1; sub(/:$/,"",dev); name=$4; gsub(/^"|"$/,"",name); if (c++) printf ","; printf "{\"dev\":\"%s\",\"size_hex\":\"0x%s\",\"erase_hex\":\"0x%s\",\"name\":\"%s\"}", dev, $2, $3, name }' /proc/mtd 2>/dev/null
                 printf '],"mounts":['
-                df -Pk / /tmp /host/data/wiro 2>/dev/null | awk 'NR>1 { if (seen[$6]++) next; if (c++) printf ","; printf "{\"fs\":\"%s\",\"total_kb\":%s,\"used_kb\":%s,\"avail_kb\":%s,\"pct\":\"%s\",\"mount\":\"%s\"}", $1, $2+0, $3+0, $4+0, $5, $6 }'
+                df -Pk /tmp /host/data/wiro /extdisks/* /mnt/* 2>/dev/null | awk 'NR>1 { if ($6=="/" || $1 ~ /^\/dev\/mapper\// || seen[$6]++) next; if (c++) printf ","; printf "{\"fs\":\"%s\",\"total_kb\":%s,\"used_kb\":%s,\"avail_kb\":%s,\"pct\":\"%s\",\"mount\":\"%s\"}", $1, $2+0, $3+0, $4+0, $5, $6 }'
                 printf ']}\n'
                 ;;
             led_nfc)
-                b="$(cat /sys/class/leds/rgb/brightness 2>/dev/null | tr -d '\r\n' || echo 0)"
+                led_dir=""
+                for ld in /sys/class/leds/rgb /sys/class/leds/ambient_rgb; do
+                    if [ -r "$ld/brightness" ]; then led_dir="$ld"; break; fi
+                done
+                b="0"
+                [ -n "$led_dir" ] && b="$(cat "$led_dir/brightness" 2>/dev/null | tr -d '\r\n' || echo 0)"
                 nfc="$(uci -q -c "$HOST_UCI" get nfc.nfc.nfc_enable 2>/dev/null || echo 0)"
                 mode="custom"
                 case "$b" in 0) mode="off" ;; 4278190080) mode="blue" ;; 16711680) mode="orange" ;; 4294901760) mode="both" ;; esac
-                printf '{"brightness":"%s","mode":"%s","nfc_enable":"%s"}\n' "$b" "$mode" "$nfc"
+                printf '{"brightness":"%s","mode":"%s","led_path":"%s","nfc_enable":"%s"}\n' "$b" "$mode" "${led_dir:+${led_dir}/brightness}" "$nfc"
                 ;;
             set_led)
                 read -r input
                 mode="$(printf '%s' "$input" | sed -n 's/.*"mode"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
                 val=""
                 case "$mode" in blue) val="4278190080" ;; orange) val="16711680" ;; both) val="4294901760" ;; off) val="0" ;; esac
-                if [ -n "$val" ] && [ -w /sys/class/leds/rgb/brightness ]; then
-                    printf '%s' "$val" > /sys/class/leds/rgb/brightness
-                    printf '{"ok":true,"mode":"%s","brightness":"%s"}\n' "$mode" "$val"
+                led_dir=""
+                for ld in /sys/class/leds/rgb /sys/class/leds/ambient_rgb; do
+                    if [ -w "$ld/brightness" ]; then led_dir="$ld"; break; fi
+                done
+                if [ -n "$val" ] && [ -n "$led_dir" ]; then
+                    [ -w "$led_dir/trigger" ] && printf 'none' > "$led_dir/trigger" 2>/dev/null || true
+                    printf '%s' "$val" > "$led_dir/brightness"
+                    rb="$(cat "$led_dir/brightness" 2>/dev/null | tr -d '\r\n')"
+                    if [ "$rb" = "$val" ] || [ -n "$rb" ]; then
+                        printf '{"ok":true,"mode":"%s","brightness":"%s","led_path":"%s"}\n' "$mode" "$rb" "$led_dir/brightness"
+                    else
+                        printf '{"ok":false,"error":"readback failed"}\n'
+                    fi
                 else
-                    printf '{"ok":false,"error":"invalid mode or not writable"}\n'
+                    printf '{"ok":false,"error":"invalid mode or LED sysfs node not writable"}\n'
                 fi
                 ;;
             set_nfc)

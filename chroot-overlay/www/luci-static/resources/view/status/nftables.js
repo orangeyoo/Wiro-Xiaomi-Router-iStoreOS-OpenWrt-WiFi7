@@ -4,14 +4,22 @@
 'require rpc';
 
 var callIptables = rpc.declare({ object: 'wiro', method: 'iptables' });
+var callBoard = rpc.declare({ object: 'system', method: 'board' });
 
 return view.extend({
-	load: function() { return callIptables(); },
+	load: function() {
+		return Promise.all([
+			L.resolveDefault(callIptables(), {}),
+			L.resolveDefault(callBoard(), {})
+		]);
+	},
 
-	render: function(d) {
-		d = d || {};
+	render: function(res) {
+		var d = res[0] || {};
+		var board = res[1] || {};
+		var model = board.model || '小米路由器';
 		return E('div', { 'class': 'cbi-map' }, [
-			E('h2', {}, '防火墙状态（小米 BE7200 Pro 宿主机 iptables / fw3）'),
+			E('h2', {}, '防火墙状态（' + model + ' 宿主机 iptables / fw3）'),
 			E('div', { 'class': 'cbi-map-descr' }, '直读小米原厂内核实时 iptables Filter 与 NAT（端口转发/伪装）规则表。'),
 			E('div', { 'class': 'cbi-section' }, [
 				E('h3', {}, 'Filter 过滤规则表 (iptables -L -n -v)'),

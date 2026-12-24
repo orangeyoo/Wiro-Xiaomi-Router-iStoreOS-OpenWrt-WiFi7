@@ -1,0 +1,15 @@
+#!/bin/sh
+# Signature: orangeyoo@50848 | Version: orangeyoo@mi
+# Minimal network proto handler list for LuCI network.js compatibility in chroot.
+case "$1" in
+    list)
+        printf '{"get_proto_handlers":{}}\n'
+        ;;
+    call)
+        case "$2" in
+            get_proto_handlers)
+                printf '{"static":{"no_device":false},"dhcp":{"no_device":false},"dhcpv6":{"no_device":false},"pppoe":{"no_device":false},"none":{"no_device":false}}\n'
+                ;;
+        esac
+        ;;
+esac

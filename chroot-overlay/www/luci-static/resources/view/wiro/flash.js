@@ -4,6 +4,7 @@
 'require rpc';
 
 var callFlash = rpc.declare({ object: 'wiro', method: 'flash' });
+var callBoard = rpc.declare({ object: 'system', method: 'board' });
 
 function fmtBytes(b) {
 	if (!b || b < 0) return '0 B';
@@ -13,11 +14,20 @@ function fmtBytes(b) {
 }
 
 return view.extend({
-	load: function() { return callFlash(); },
+	load: function() {
+		return Promise.all([
+			L.resolveDefault(callFlash(), {}),
+			L.resolveDefault(callBoard(), {})
+		]);
+	},
 
-	render: function(d) {
-		d = d || {};
-		var ubis = d.ubi || [], mtds = d.mtd || [], mnts = d.mounts || [];
+	render: function(res) {
+		var d = res[0] || {};
+		var board = res[1] || {};
+		var model = board.model || '小米路由器';
+		var ubis = d.ubi || [], mtds = d.mtd || [], mnts = (d.mounts || []).filter(function(m) {
+			return m && m.mount !== '/' && String(m.fs || '').indexOf('/dev/mapper/') !== 0;
+		});
 		var totalBad = ubis.reduce(function(s, u) { return s + (u.bad_pebs || 0); }, 0);
 		var maxEc = ubis.reduce(function(m, u) { return Math.max(m, u.max_ec || 0); }, 0);
 
@@ -78,8 +88,8 @@ return view.extend({
 		});
 
 		return E('div', { 'class': 'cbi-map' }, [
-			E('h2', {}, '512MB SPI-NAND 闪存健康度'),
-			E('div', { 'class': 'cbi-map-descr' }, '直读小米 BE7200 Pro 原厂 UBI 坏块与磨损计数：累计坏块 ' + totalBad + ' 个，最高单块擦除计数 (max_ec) = ' + maxEc + '。'),
+			E('h2', {}, '闪存健康度（' + model + '）'),
+			E('div', { 'class': 'cbi-map-descr' }, '直读 ' + model + ' 原厂 UBI 坏块与磨损计数：累计坏块 ' + totalBad + ' 个，最高单块擦除计数 (max_ec) = ' + maxEc + '。'),
 			E('div', { 'class': 'cbi-section' }, [
 				E('h3', {}, 'UBI 卷组磨损状态'),
 				E('table', { 'class': 'table' }, ubiRows)

@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/latest"><img src="https://img.shields.io/badge/最新版-v1.0.7-2563eb" alt="最新版"></a>
+  <a href="../../releases/latest"><img src="https://img.shields.io/badge/最新版-v1.0.8-2563eb" alt="最新版"></a>
   <a href="../../releases"><img src="https://img.shields.io/github/downloads/orangeyoo/Wiro-Xiaomi-Router-iStoreOS-OpenWrt-WiFi7/total?label=%E4%B8%8B%E8%BD%BD%E9%87%8F&color=0ea5e9" alt="下载量"></a>
   <a href="#会员群"><img src="https://img.shields.io/badge/会员群-1061612207-10b981" alt="会员群"></a>
   <img src="https://img.shields.io/badge/架构-ARM64_(aarch64)-6366f1" alt="ARM64">
@@ -39,7 +39,7 @@
 
 ---
 
-> **30 秒参数速览（Wiro Xiaomi · 最新版 v1.0.7 · 2026-12-23）**：**业内罕见深度适配小米原厂闭源驱动**的原生融合 **iStoreOS / OpenWrt 23.05** 扩展系统（面向小米 64 位 ARM64 大闪存 Wi-Fi 7 / 旗舰路由器）。区别于市面上仅做“旁挂壳子”、完全不对接小米闭源驱动的同类插件，Wiro Xiaomi 在不拆机、不接 TTL、不替换官方内核的前提下，**直接与小米原厂闭源 Wi-Fi 7 无线驱动、PPE/NSS 硬件加速引擎、LED/NFC 硬件控制、外置 Docker 及米家智能中枢（`miot_central`）深度打通**：既 100% 保持原厂闭源驱动的满血无线吞吐、硬件转发与官方 Mesh，又能直接在 Wiro 后台（`:8899`）控制 **802.11k/v 无线漫游、实时监控 1G/2.5G/10G 网口与流量温度、运行官方 iStore 应用商店与外接 USB/M.2 硬盘 Docker**，并在小米原厂后台顶栏无痕嵌入渐变 **「Wiro」** 快捷入口。核心系统与底层脚本完全免费开源，极客玩家可直接手动免费部署；希望省时省力、支持项目长期迭代的朋友，欢迎通过**赞助开发**使用 **Wiro-xiaomi一键刷机** 3 分钟全自动完成（含软固化、会员群答疑及抢先 2 个版本的一手固件更新）。
+> **30 秒参数速览（Wiro Xiaomi · 最新版 v1.0.8 · 2026-12-24）**：**业内罕见深度适配小米原厂闭源驱动**的原生融合 **iStoreOS / OpenWrt 23.05** 扩展系统（面向小米 64 位 ARM64 大闪存 Wi-Fi 7 / 旗舰路由器）。区别于市面上仅做“旁挂壳子”、完全不对接小米闭源驱动的同类插件，Wiro Xiaomi 在不拆机、不接 TTL、不替换官方内核的前提下，**直接与小米原厂闭源 Wi-Fi 7 无线驱动、PPE/NSS 硬件加速引擎、LED/NFC 硬件控制、外置 Docker 及米家智能中枢（`miot_central`）深度打通**：既 100% 保持原厂闭源驱动的满血无线吞吐、硬件转发与官方 Mesh，又能直接在 Wiro 后台（`:8899`）控制 **802.11k/v 无线漫游、实时监控 1G/2.5G/10G 网口与流量温度、运行官方 iStore 应用商店与外接 USB/M.2 硬盘 Docker**，并在小米原厂后台顶栏无痕嵌入渐变 **「Wiro」** 快捷入口。核心系统与底层脚本完全免费开源，极客玩家可直接手动免费部署；希望省时省力、支持项目长期迭代的朋友，欢迎通过**赞助开发**使用 **Wiro-xiaomi一键刷机** 3 分钟全自动完成（含软固化、会员群答疑及抢先 2 个版本的一手固件更新）。
 
 ---
 
@@ -125,7 +125,7 @@
 >
 > 📌 **官方固件版本兼容**：一键刷机**支持 2026 年 12 月 15 日前发布的所有官方最新固件包**（无需降级，直接原厂最新固件即可开刷）。
 
-1. 前往 [Releases 最新版](../../releases/latest) 下载 `Wiro-Xiaomi-OneClick-v1.0.7.zip` 并解压，在 [赞助会员商店](https://wzyp.cn/shop/155QK568) 支持开发并获取激活密钥。
+1. 前往 [Releases 最新版](../../releases/latest) 下载 `Wiro-Xiaomi-OneClick-v1.0.8.zip` 并解压，在 [赞助会员商店](https://wzyp.cn/shop/155QK568) 支持开发并获取激活密钥。
 2. 电脑用网线直连小米路由器 LAN 口，右键**以管理员身份运行** `Wiro-xiaomi一键刷机.exe`。
 3. 填入 **激活密钥** 和 **路由器后台管理密码**（如改过内网网段，在下方「高级设置」填入实际地址），点击 **「开始刷机」** 即可全自动完成：开启 SSH → 配置软固化 → 部署 Wiro iStoreOS → 自动验证。
 

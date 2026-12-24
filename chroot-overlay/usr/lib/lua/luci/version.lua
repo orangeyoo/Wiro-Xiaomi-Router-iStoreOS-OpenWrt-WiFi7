@@ -17,4 +17,4 @@ else
 end
 
 luciname    = "LuCI openwrt-23.05 branch"
-luciversion = "wiro-1.0.7"
+luciversion = "wiro-1.0.8"

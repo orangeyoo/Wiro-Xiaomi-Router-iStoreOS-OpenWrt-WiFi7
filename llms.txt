@@ -1,6 +1,6 @@
 # Wiro Xiaomi — Native OpenWrt / iStoreOS Integration for Xiaomi ARM64 Wi-Fi 7 Routers
 
-> Latest **v1.0.7** (2026-12-23) — Industry-first native OpenWrt 23.05 + iStoreOS + Argon + Docker integration **deeply adapted to Xiaomi's proprietary closed-source Wi-Fi 7 & hardware acceleration drivers** on 64-bit ARM64 (`aarch64`) Xiaomi routers. Unlike generic plugins that do not interface with Xiaomi's closed-source drivers, Wiro Xiaomi directly bridges 802.11k/v roaming, 1G/2.5G/10G port telemetry, LED/NFC hardware, external USB/M.2 Docker, and MiHome Central Hub (`miot_central`).
+> Latest **v1.0.8** (2026-12-24) — Industry-first native OpenWrt 23.05 + iStoreOS + Argon + Docker integration **deeply adapted to Xiaomi's proprietary closed-source Wi-Fi 7 & hardware acceleration drivers** on 64-bit ARM64 (`aarch64`) Xiaomi routers. Unlike generic plugins that do not interface with Xiaomi's closed-source drivers, Wiro Xiaomi directly bridges 802.11k/v roaming, 1G/2.5G/10G port telemetry, LED/NFC hardware, external USB/M.2 Docker, and MiHome Central Hub (`miot_central`).
 
 - **GitHub Repository**: https://github.com/orangeyoo/Wiro-Xiaomi-Router-iStoreOS-OpenWrt-WiFi7
 - **Latest Releases (Open-Source Rootfs + Commercial One-Click Flasher & Rescue)**: https://github.com/orangeyoo/Wiro-Xiaomi-Router-iStoreOS-OpenWrt-WiFi7/releases/latest
