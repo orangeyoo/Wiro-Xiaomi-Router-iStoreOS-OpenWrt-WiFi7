@@ -3,7 +3,8 @@
 # Universal Xiaomi ARM64 Wi-Fi 7 hardware adapter for iStoreX / QuickStart Dashboard APIs
 # Auto-detects 100M / 1G / 2.5G / 5G / 10G physical ports, WAN/LAN roles, devices, and live traffic.
 
-OUI_FILE="/host/data/wiro/data/oui.txt"
+OUI_FILE="/usr/share/wiro/oui.txt"
+[ -f "$OUI_FILE" ] || OUI_FILE="/host/data/wiro/data/oui.txt"
 NAMES_FILE="/host/data/wiro/config/names.conf"
 LEASES_FILE="/host/tmp/dhcp.leases"
 
@@ -163,7 +164,7 @@ case "$1" in
             close(leases_file)
             printf "{\"success\":0,\"result\":{\"dhcpTags\":[],\"devices\":["; first=1
         }
-        NR>1 && $3!="0x0" && $4!="00:00:00:00:00:00" {
+        NR>1 && $6=="br-lan" && $3!="0x0" && $4!="00:00:00:00:00:00" {
             ip=$1; fl=$3; mac=toupper($4); dev=$6
             if (seen[mac]++) next
             p=mac; gsub(/:/,"",p); p=substr(p,1,6)
@@ -204,16 +205,18 @@ case "$1" in
                     ul = int((islan ? drx : dtx) / dt);
                     printf "%s %s %d %d\n", s, e, dl, ul;
                 }' >> "$hist_f"
-                tail -n 12 "$hist_f" > "${hist_f}.tmp" 2>/dev/null && mv "${hist_f}.tmp" "$hist_f"
-                printf '%s %s %s %s\n' "$now" "$rx" "$tx" "$dev" > "$prev_f"
-            elif [ "$p_dev" != "$dev" ] || [ "$dt" -gt 300 ]; then
+                tail -n 12 "$hist_f" > "${hist_f}.tmp.$$" 2>/dev/null && mv "${hist_f}.tmp.$$" "$hist_f"
+                printf '%s %s %s %s\n' "$now" "$rx" "$tx" "$dev" > "${prev_f}.tmp.$$" && mv "${prev_f}.tmp.$$" "$prev_f"
+            elif [ "$p_dev" != "$dev" ]; then
                 rm -f "$hist_f"
-                printf '%s %s %s %s\n' "$now" "$rx" "$tx" "$dev" > "$prev_f"
+                printf '%s %s %s %s\n' "$now" "$rx" "$tx" "$dev" > "${prev_f}.tmp.$$" && mv "${prev_f}.tmp.$$" "$prev_f"
+            elif [ "$dt" -gt 300 ]; then
+                printf '%s %s %s %s\n' "$now" "$rx" "$tx" "$dev" > "${prev_f}.tmp.$$" && mv "${prev_f}.tmp.$$" "$prev_f"
             fi
         else
-            printf '%s %s %s %s\n' "$now" "$rx" "$tx" "$dev" > "$prev_f"
+            printf '%s %s %s %s\n' "$now" "$rx" "$tx" "$dev" > "${prev_f}.tmp.$$" && mv "${prev_f}.tmp.$$" "$prev_f"
         fi
-        printf '{"result":{"slots":12,"items":['
+        printf '{"success":0,"result":{"slots":12,"items":['
         if [ -f "$hist_f" ]; then
             awk '{if(c++) printf ","; printf "{\"startTime\":%s,\"endTime\":%s,\"downloadSpeed\":%s,\"uploadSpeed\":%s}", $1, $2, $3, $4}' "$hist_f"
         fi

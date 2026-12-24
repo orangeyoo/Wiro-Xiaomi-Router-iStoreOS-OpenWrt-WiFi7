@@ -33,7 +33,7 @@ log() {
 }
 
 is_mounted() {
-    grep -qs " $1 " /proc/mounts
+    grep -Fqs " $1 " /proc/mounts
 }
 
 patch_header() {
@@ -149,8 +149,11 @@ patch_ota() {
         uci -q set vas_user.services.auto_upgrade='0' 2>/dev/null || true
         uci -q commit vas_user 2>/dev/null || true
     fi
-    if [ -x "$OEM_OTAPRED" ] && [ -x /bin/true ]; then
-        is_mounted "$OEM_OTAPRED" || mount --bind /bin/true "$OEM_OTAPRED" 2>/dev/null || true
+    if [ -x "$OEM_OTAPRED" ]; then
+        mkdir -p "$WIRO_RUN"
+        printf '#!/bin/sh\nexit 0\n' > "$WIRO_RUN/noop.sh"
+        chmod +x "$WIRO_RUN/noop.sh"
+        is_mounted "$OEM_OTAPRED" || mount --bind "$WIRO_RUN/noop.sh" "$OEM_OTAPRED" 2>/dev/null || true
         log "Disabled Xiaomi auto-OTA (otapred/vas_user=0 + $OEM_OTAPRED guarded)"
     fi
 }
@@ -226,6 +229,12 @@ mount_chroot() {
     done
     if [ -d /mnt ]; then
         is_mounted "$CHROOT_DIR/mnt" || mount --bind /mnt "$CHROOT_DIR/mnt"
+        for sub in /mnt/usb-* /mnt/sd* /mnt/nvme*; do
+            [ -d "$sub" ] || continue
+            is_mounted "$sub" || continue
+            mkdir -p "${CHROOT_DIR}${sub}" 2>/dev/null || true
+            is_mounted "${CHROOT_DIR}${sub}" || mount --bind "$sub" "${CHROOT_DIR}${sub}" 2>/dev/null || true
+        done
     fi
     if [ -d /extdisks ]; then
         mkdir -p "$CHROOT_DIR/extdisks"
@@ -281,18 +290,28 @@ kill_chroot_procs() {
             rm -f "$pf"
         fi
     done
-    # Kill any remaining process rooted inside CHROOT_DIR
-    for d in /proc/[0-9]*; do
-        [ -L "$d/root" ] || continue
-        r="$(readlink "$d/root" 2>/dev/null || true)"
-        if [ "$r" = "$CHROOT_DIR" ]; then
-            kill "$(basename "$d")" 2>/dev/null || true
-        fi
+    # Kill any remaining process rooted inside CHROOT_DIR (SIGTERM then SIGKILL)
+    for sig in TERM KILL; do
+        found=0
+        for d in /proc/[0-9]*; do
+            [ -L "$d/root" ] || continue
+            r="$(readlink "$d/root" 2>/dev/null || true)"
+            if [ "$r" = "$CHROOT_DIR" ]; then
+                kill "-${sig}" "$(basename "$d")" 2>/dev/null || true
+                found=1
+            fi
+        done
+        [ "$found" = "1" ] && sleep 1 || break
     done
-    sleep 1
 }
 
 umount_chroot() {
+    for sub in "$CHROOT_DIR"/mnt/usb-* "$CHROOT_DIR"/mnt/sd* "$CHROOT_DIR"/mnt/nvme*; do
+        [ -d "$sub" ] || continue
+        if is_mounted "$sub"; then
+            umount "$sub" 2>/dev/null || umount -l "$sub" 2>/dev/null || true
+        fi
+    done
     for m in "$CHROOT_DIR/etc/config/firewall" "$CHROOT_DIR/etc/config/dhcp" \
              "$CHROOT_DIR/data/other/wiro-data" "$CHROOT_DIR/extdisks" "$CHROOT_DIR/mnt" "$CHROOT_DIR/usr/bin/docker" \
              "$CHROOT_DIR/tmp/run/docker1.sock" "$CHROOT_DIR/tmp/run/docker.sock" \
@@ -336,19 +355,35 @@ start_host_bridge() {
                                 cp -a "$CHROOT_DIR/etc/openclash" "$UP_TMP/openclash" 2>/dev/null || true
                                 cp -a "$CHROOT_DIR/etc/adguardhome.yaml" "$UP_TMP/adguardhome.yaml" 2>/dev/null || true
                                 cp -a "$CHROOT_DIR/etc/adguardhome" "$UP_TMP/adguardhome" 2>/dev/null || true
+                                cp -a "$CHROOT_DIR/etc/tailscale" "$UP_TMP/tailscale" 2>/dev/null || true
                                 kill_chroot_procs
                                 umount_chroot
-                                PARENT_DIR="$(dirname "$CHROOT_DIR")"
+                                # Safety gate: NEVER rm -rf CHROOT_DIR if any bind mount still remains under it!
+                                if grep -Fq " ${CHROOT_DIR}/" /proc/mounts 2>/dev/null; then
+                                    log "ERROR: Residual mounts remain under $CHROOT_DIR, aborting upgrade to protect host!"
+                                    rm -rf "$UP_TMP" "$WIRO_RUN/upgrade.tar.gz"
+                                    /data/wiro/bin/wiro-ctl start >/dev/null 2>&1
+                                    exit 1
+                                fi
                                 NEW_DIR="${CHROOT_DIR}.new"
                                 rm -rf "$NEW_DIR" && mkdir -p "$NEW_DIR"
-                                if tar -xzf "$WIRO_RUN/upgrade.tar.gz" -C "$NEW_DIR" --strip-components=1 2>/dev/null; then
-                                    rm -rf "$CHROOT_DIR"
-                                    mv "$NEW_DIR" "$CHROOT_DIR"
-                                    [ -d "$UP_TMP/config" ] && cp -af "$UP_TMP/config/." "$CHROOT_DIR/etc/config/" 2>/dev/null || true
-                                    [ -f "$UP_TMP/shadow" ] && cp -af "$UP_TMP/shadow" "$CHROOT_DIR/etc/shadow" 2>/dev/null || true
-                                    [ -d "$UP_TMP/openclash" ] && cp -af "$UP_TMP/openclash" "$CHROOT_DIR/etc/" 2>/dev/null || true
-                                    [ -f "$UP_TMP/adguardhome.yaml" ] && cp -af "$UP_TMP/adguardhome.yaml" "$CHROOT_DIR/etc/adguardhome.yaml" 2>/dev/null || true
-                                    [ -d "$UP_TMP/adguardhome" ] && cp -af "$UP_TMP/adguardhome" "$CHROOT_DIR/etc/" 2>/dev/null || true
+                                # BusyBox tar does not support --strip-components=1; extract then move inner rootfs/
+                                if tar -xzf "$WIRO_RUN/upgrade.tar.gz" -C "$NEW_DIR" 2>/dev/null; then
+                                    SRC_ROOT="$NEW_DIR"
+                                    [ -x "$NEW_DIR/rootfs/bin/sh" ] && SRC_ROOT="$NEW_DIR/rootfs"
+                                    if [ -x "$SRC_ROOT/bin/sh" ]; then
+                                        rm -rf "$CHROOT_DIR"
+                                        mv "$SRC_ROOT" "$CHROOT_DIR"
+                                        rm -rf "$NEW_DIR"
+                                        [ -d "$UP_TMP/config" ] && cp -af "$UP_TMP/config/." "$CHROOT_DIR/etc/config/" 2>/dev/null || true
+                                        [ -f "$UP_TMP/shadow" ] && cp -af "$UP_TMP/shadow" "$CHROOT_DIR/etc/shadow" 2>/dev/null || true
+                                        [ -d "$UP_TMP/openclash" ] && cp -af "$UP_TMP/openclash" "$CHROOT_DIR/etc/" 2>/dev/null || true
+                                        [ -f "$UP_TMP/adguardhome.yaml" ] && cp -af "$UP_TMP/adguardhome.yaml" "$CHROOT_DIR/etc/adguardhome.yaml" 2>/dev/null || true
+                                        [ -d "$UP_TMP/adguardhome" ] && cp -af "$UP_TMP/adguardhome" "$CHROOT_DIR/etc/" 2>/dev/null || true
+                                        [ -d "$UP_TMP/tailscale" ] && cp -af "$UP_TMP/tailscale" "$CHROOT_DIR/etc/" 2>/dev/null || true
+                                    else
+                                        rm -rf "$NEW_DIR"
+                                    fi
                                 else
                                     rm -rf "$NEW_DIR"
                                 fi
@@ -408,6 +443,17 @@ start_chroot() {
 }
 
 do_start() {
+    [ -f /data/etc/shadow ] && chmod 600 /data/etc/shadow 2>/dev/null || true
+    # On USB-hosted models (BE10000/BE7000), wait up to 15s for USB mount to settle on cold boot
+    case "$CHROOT_DIR" in
+        /mnt/*|/extdisks/*)
+            w_i=0
+            while [ ! -x "$CHROOT_DIR/bin/sh" ] && [ "$w_i" -lt 15 ]; do
+                sleep 1
+                w_i=$((w_i + 1))
+            done
+            ;;
+    esac
     patch_dropbear
     patch_ota
     start_host_bridge
@@ -463,6 +509,14 @@ do_uninstall() {
     if [ -f "$INIT_SCRIPT" ]; then
         "$INIT_SCRIPT" disable 2>/dev/null || rm -f /etc/rc.d/S99wiro /etc/rc.d/K10wiro
         rm -f "$INIT_SCRIPT"
+    fi
+    # Clean firewall & crontab persistence hooks so Wiro does not auto-resurrect
+    if uci -q get firewall.wiro_boot >/dev/null 2>&1; then
+        uci -q delete firewall.wiro_boot 2>/dev/null || true
+        uci -q commit firewall 2>/dev/null || true
+    fi
+    if [ -f /etc/crontabs/root ] && grep -q "wiro-ctl" /etc/crontabs/root 2>/dev/null; then
+        grep -v "wiro-ctl" /etc/crontabs/root > /tmp/wiro_cron.tmp 2>/dev/null && mv /tmp/wiro_cron.tmp /etc/crontabs/root 2>/dev/null || true
     fi
     rm -rf "$WIRO_RUN"
     log "Wiro-OS hooks uninstalled. To erase chroot files too, run: rm -rf $CHROOT_DIR $WIRO_DIR"

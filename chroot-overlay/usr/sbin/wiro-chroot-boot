@@ -22,11 +22,12 @@ for cfg in network wireless dhcp; do
     fi
 done
 
-# Link Xiaomi host crontab so LuCI Scheduled Tasks displays & edits real host crontab
-if [ -f /proc/1/root/etc/crontabs/root ] && [ ! -L /etc/crontabs/root ]; then
-    [ -s /etc/crontabs/root ] && mv /etc/crontabs/root /tmp/crontabs.root.bak 2>/dev/null || rm -f /etc/crontabs/root
-    ln -sf /proc/1/root/etc/crontabs/root /etc/crontabs/root 2>/dev/null || true
+# Keep chroot /etc/crontabs/root as an independent 0600 file (do not symlink to host crontab)
+if [ -L /etc/crontabs/root ]; then
+    rm -f /etc/crontabs/root 2>/dev/null || true
 fi
+[ -f /etc/crontabs/root ] || : > /etc/crontabs/root
+chmod 0600 /etc/crontabs/root 2>/dev/null || true
 
 # Dynamically generate /etc/board.json matching the actual Xiaomi router model & ethernet ports
 hw_u="$(cat /tmp/wiro_hw 2>/dev/null | tr -d '\r\n' | tr 'a-z' 'A-Z')"

@@ -11,9 +11,9 @@ local sys = require "luci.sys"
 function index()
 	entry({"admin", "system", "wiro_backup"}, template("wiro/backup"), _("备份与升级"), 70).dependent = false
 	entry({"admin", "system", "wiro_backup", "download"}, call("action_download")).leaf = true
-	entry({"admin", "system", "wiro_backup", "restore"}, call("action_restore")).leaf = true
-	entry({"admin", "system", "wiro_backup", "upgrade"}, call("action_upgrade")).leaf = true
-	entry({"admin", "system", "wiro_backup", "uninstall"}, call("action_uninstall")).leaf = true
+	entry({"admin", "system", "wiro_backup", "restore"}, post("action_restore")).leaf = true
+	entry({"admin", "system", "wiro_backup", "upgrade"}, post("action_upgrade")).leaf = true
+	entry({"admin", "system", "wiro_backup", "uninstall"}, post("action_uninstall")).leaf = true
 end
 
 local function json_reply(code, tbl)
@@ -96,7 +96,23 @@ function action_restore()
 		return json_reply(400, { ok = false, msg = "未收到有效的备份文件" })
 	end
 
-	-- Security check: validate tar archive & reject path traversal / unexpected paths
+	-- Security check 1: reject symlinks, hardlinks, and special device nodes via tar -tvzf
+	local pv = io.popen("tar -tvzf " .. tmp .. " 2>/dev/null")
+	if not pv then
+		os.remove(tmp)
+		return json_reply(400, { ok = false, msg = "无法解析压缩包" })
+	end
+	for vline in pv:lines() do
+		local ftype = vline:sub(1, 1)
+		if (ftype ~= "-" and ftype ~= "d") or vline:find(" %-> ") or vline:find(" link to ") then
+			pv:close()
+			os.remove(tmp)
+			return json_reply(400, { ok = false, msg = "备份包包含非法软链/硬链或特殊文件，已拒绝导入" })
+		end
+	end
+	pv:close()
+
+	-- Security check 2: validate tar archive & reject path traversal / unexpected paths
 	local p = io.popen("tar -tzf " .. tmp .. " 2>/dev/null")
 	if not p then
 		os.remove(tmp)

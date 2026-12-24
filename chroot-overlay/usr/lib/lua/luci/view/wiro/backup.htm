@@ -55,7 +55,7 @@
 
 	<div class="wiro-bk-card wiro-bk-danger">
 		<h3>3. 一键纯净卸载 Wiro</h3>
-		<div class="wiro-bk-desc">停止 Wiro 增强层、移除小米后台顶栏入口并清理 <code>/data/other/wiro-os</code>。小米原厂网络设置、Wi-Fi 7、米家中枢网关及 <code>/data/other/docker</code> 容器数据均 100% 无损保留。</div>
+		<div class="wiro-bk-desc">停止 Wiro 增强层、移除小米后台顶栏入口并清理自启钩子。小米原厂网络设置、Wi-Fi 7、米家中枢网关及外置 Docker 容器数据均 100% 无损保留。</div>
 		<div class="wiro-bk-row">
 			<button type="button" class="btn cbi-button wiro-btn-danger" id="wiro-uninstall-btn">纯净卸载 Wiro 增强层</button>
 		</div>
@@ -65,6 +65,7 @@
 
 <script type="text/javascript">
 (function() {
+	var csrfToken = "<%=token%>";
 	var restoreUrl = "<%=luci.dispatcher.build_url('admin/system/wiro_backup/restore')%>";
 	var upgradeUrl = "<%=luci.dispatcher.build_url('admin/system/wiro_backup/upgrade')%>";
 	var uninstallUrl = "<%=luci.dispatcher.build_url('admin/system/wiro_backup/uninstall')%>";
@@ -83,6 +84,7 @@
 			return;
 		}
 		var fd = new FormData();
+		fd.append("token", csrfToken);
 		fd.append("archive", inp.files[0]);
 		btn.disabled = true;
 		showMsg(msgId, "info", workingText);
@@ -111,6 +113,7 @@
 	document.getElementById("wiro-uninstall-btn").addEventListener("click", function() {
 		if (!confirm("确认要纯净卸载 Wiro 增强层吗？卸载后将回到纯净小米原厂系统。")) return;
 		var fd = new FormData();
+		fd.append("token", csrfToken);
 		fd.append("confirm", "WIRO_UNINSTALL");
 		showMsg("wiro-uninstall-msg", "info", "正在触发宿主机纯净卸载...");
 		fetch(uninstallUrl, { method: "POST", body: fd, credentials: "same-origin" })

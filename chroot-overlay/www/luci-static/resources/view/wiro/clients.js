@@ -45,7 +45,11 @@ return view.extend({
 									c.alias = next.trim();
 									renderRows(searchInput.value);
 									ui.addNotification(null, E('p', '备注名已保存'), 'info');
+								} else {
+									ui.addNotification(null, E('p', '保存失败：' + (r && r.error || '未知错误')), 'danger');
 								}
+							}).catch(function(err) {
+								ui.addNotification(null, E('p', '请求失败：' + err), 'danger');
 							});
 						}
 					}, '改名'))

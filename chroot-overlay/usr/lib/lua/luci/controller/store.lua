@@ -336,7 +336,12 @@ function store_action(param)
 
     if action == "status" then
         local pkg = luci.http.formvalue("package")
-        if not validate_pkgname(pkg) then
+        if action ~= "update" then
+            if not validate_pkgname(pkg) then
+                luci.http.status(400, "Bad Request")
+                return
+            end
+        elseif pkg ~= nil and pkg ~= "" and not validate_pkgname(pkg) then
             luci.http.status(400, "Bad Request")
             return
         end
@@ -364,7 +369,12 @@ function store_action(param)
         ret = data
     else
         local pkg = luci.http.formvalue("package")
-        if not validate_pkgname(pkg) then
+        if action ~= "update" then
+            if not validate_pkgname(pkg) then
+                luci.http.status(400, "Bad Request")
+                return
+            end
+        elseif pkg ~= nil and pkg ~= "" and not validate_pkgname(pkg) then
             luci.http.status(400, "Bad Request")
             return
         end
@@ -382,7 +392,11 @@ function store_action(param)
                         uci:commit("istore")
                     end
                     if autoenable ~= nil then
-                        autoenv = autoenv .. " enable=" .. autoenable
+                        if not tostring(autoenable):match("^[%w_%-]+$") then
+                            luci.http.status(400, "Bad Request")
+                            return
+                        end
+                        autoenv = autoenv .. " enable=" .. luci.util.shellquote(tostring(autoenable))
                     end
                     code, out, err = _action(myopkg, luci.util.shellquote(autoenv), action, metapkg)
                 else
@@ -441,7 +455,9 @@ function store_upload()
     luci.http.setfilehandler(
         function(meta, chunk, eof)
             if not fd then
-                path = tmpdir .. "/" .. meta.file
+                local bn = nixio.fs.basename(meta and meta.file or "")
+        if not bn or bn == "" or bn == "." or bn == ".." then return end
+        path = tmpdir .. "/" .. bn
                 nixio.fs.mkdirr(tmpdir)
                 fd = io.open(path, "w")
             end
@@ -709,8 +725,15 @@ end
 
 -- call get_light_backup_file
 function get_light_backup_file()
+    local fs = require "nixio.fs"
     local light_backup_cmd  = "tar -c %s | gzip 2>/dev/null"
     local loght_backup_filelist = "/etc/istore/app.list"
+    if not fs.access(loght_backup_filelist) then
+        luci.http.status(404, "Not Found")
+        luci.http.prepare_content("application/json")
+        luci.http.write_json({ code = 404, msg = "app.list not found" })
+        return
+    end
     local reader = ltn12_popen(light_backup_cmd:format(loght_backup_filelist))
     luci.http.header('Content-Disposition', 'attachment; filename="light-backup-%s-%s.tar.gz"' % {
         luci.sys.hostname(), os.date("%Y-%m-%d")})
@@ -751,7 +774,7 @@ function local_backup()
         -- judge path
         local fs   = require "nixio.fs"
         fs.mkdirr(path)
-        code,out,err = is_exec("findmnt -T " .. path .. " -o TARGET|sed -n 2p")
+        code,out,err = is_exec("findmnt -T " .. luci.util.shellquote(path) .. " -o TARGET|sed -n 2p")
         local mp = out:gsub("[\r\n]", "")
         if mp == "/" or mp == "/tmp" then
             -- error
@@ -792,7 +815,9 @@ function light_restore()
     luci.http.setfilehandler(
         function(meta, chunk, eof)
             if not fd then
-                path = tmpdir .. "/" .. meta.file
+                local bn = nixio.fs.basename(meta and meta.file or "")
+        if not bn or bn == "" or bn == "." or bn == ".." then return end
+        path = tmpdir .. "/" .. bn
                 fd = io.open(path, "w")
             end
             if chunk then

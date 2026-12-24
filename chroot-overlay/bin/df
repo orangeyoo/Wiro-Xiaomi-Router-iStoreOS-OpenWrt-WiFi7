@@ -1,20 +1,77 @@
-#!/bin/sh
-# Signature: orangeyoo@50848 | Version: orangeyoo@mi
-# Chroot-safe df wrapper: falls back to nixio.fs.statvfs when busybox df cannot match "/" in /proc/mounts
-out="$(/bin/busybox df "$@" 2>/dev/null)"
-rc=$?
-if [ "$rc" = "0" ] && [ "$(printf '%s\n' "$out" | wc -l)" -ge 2 ]; then
-    printf '%s\n' "$out"
-    exit 0
-fi
-exec /usr/bin/lua -e '
+#!/usr/bin/lua
+-- Signature: orangeyoo@50848 | Version: orangeyoo@mi
+-- Multi-path chroot-safe df wrapper: delegates to /bin/busybox df first, falls back to nixio.fs.statvfs per path.
 local nx = require("nixio")
-local s = nx.fs.statvfs("/")
-local bs = tonumber(s.frsize or s.bsize or 4096)
-local tot = math.floor((bs * tonumber(s.blocks or 0)) / 1024)
-local av  = math.floor((bs * tonumber(s.bavail or s.bfree or 0)) / 1024)
-local us  = math.max(0, tot - av)
-local pct = tot > 0 and math.floor((us * 100) / tot) or 0
-print("Filesystem           1024-blocks      Used Available Capacity Mounted on")
-print(string.format("/dev/mapper/other_enc %10d %9d %9d %7d%% /", tot, us, av, pct))
-'
+
+local function sq(s)
+	return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
+end
+
+local flags, paths = {}, {}
+local human = false
+for _, a in ipairs(arg) do
+	if a:sub(1, 1) == "-" then
+		flags[#flags + 1] = a
+		if a:find("h") then human = true end
+	else
+		paths[#paths + 1] = a
+	end
+end
+
+local function fmt_h(kb)
+	local b = kb * 1024
+	local u = { "B", "K", "M", "G", "T" }
+	local i = 1
+	while b >= 1024 and i < #u do b = b / 1024; i = i + 1 end
+	return string.format("%.1f%s", b, u[i])
+end
+
+local flag_str = ""
+for _, f in ipairs(flags) do flag_str = flag_str .. " " .. sq(f) end
+
+if #paths == 0 then
+	local p = io.popen("/bin/busybox df" .. flag_str .. " 2>/dev/null")
+	local out = p and p:read("*a") or ""
+	if p then p:close() end
+	if out ~= "" then
+		io.write(out)
+		os.exit(0)
+	end
+	paths = { "/" }
+end
+
+local header_printed = false
+for _, path in ipairs(paths) do
+	local p = io.popen("/bin/busybox df" .. flag_str .. " " .. sq(path) .. " 2>/dev/null")
+	local lines = {}
+	if p then
+		for ln in p:lines() do lines[#lines + 1] = ln end
+		p:close()
+	end
+	if #lines >= 2 then
+		if not header_printed then
+			print(lines[1])
+			header_printed = true
+		end
+		for i = 2, #lines do print(lines[i]) end
+	else
+		local s = nx.fs.statvfs(path)
+		if s and tonumber(s.blocks or 0) > 0 then
+			if not header_printed then
+				print(human and "Filesystem                Size      Used Available Use% Mounted on"
+					or "Filesystem           1024-blocks      Used Available Capacity Mounted on")
+				header_printed = true
+			end
+			local bs = tonumber(s.frsize or s.bsize or 4096)
+			local tot = math.floor((bs * tonumber(s.blocks or 0)) / 1024)
+			local av  = math.floor((bs * tonumber(s.bavail or s.bfree or 0)) / 1024)
+			local us  = math.max(0, tot - av)
+			local pct = tot > 0 and math.floor((us * 100) / tot) or 0
+			if human then
+				print(string.format("%-20s %9s %9s %9s %3d%% %s", "wiro-rootfs", fmt_h(tot), fmt_h(us), fmt_h(av), pct, path))
+			else
+				print(string.format("%-20s %10d %9d %9d %7d%% %s", "wiro-rootfs", tot, us, av, pct, path))
+			end
+		end
+	end
+end

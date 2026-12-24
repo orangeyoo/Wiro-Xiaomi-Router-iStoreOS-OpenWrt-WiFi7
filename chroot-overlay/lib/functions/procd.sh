@@ -145,3 +145,38 @@ procd_close_instance() {
 }
 
 _procd_ubus_call() { return 0; }
+
+procd_add_mdns() { return 0; }
+procd_get_mountpoints() { return 0; }
+procd_add_action_mount_trigger() { return 0; }
+
+uci_validate_section() {
+    local _package="$1"
+    local _type="$2"
+    local _name="$3"
+    local _result
+    shift 3
+    if [ -x /sbin/validate_data ]; then
+        _result="$(/sbin/validate_data "$_package" "$_type" "$_name" "$@" 2>/dev/null)"
+        eval "$_result"
+        return $?
+    fi
+    return 0
+}
+
+uci_load_validate() {
+    local _package="$1"
+    local _type="$2"
+    local _name="$3"
+    local _function="$4"
+    local _option
+    local _result
+    shift 4
+    if [ -x /sbin/validate_data ]; then
+        _result="$(/sbin/validate_data "$_package" "$_type" "$_name" "$@" 2>/dev/null)"
+        eval "$_result"
+        [ -n "$_function" ] && "$_function" "$_name" "$?"
+    else
+        [ -n "$_function" ] && "$_function" "$_name" 0
+    fi
+}

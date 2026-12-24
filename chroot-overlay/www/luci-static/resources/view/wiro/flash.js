@@ -26,7 +26,7 @@ return view.extend({
 		var board = res[1] || {};
 		var model = board.model || '小米路由器';
 		var ubis = d.ubi || [], mtds = d.mtd || [], mnts = (d.mounts || []).filter(function(m) {
-			return m && m.mount !== '/' && String(m.fs || '').indexOf('/dev/mapper/') !== 0;
+			return m && String(m.fs || '').indexOf('/dev/mapper/') !== 0;
 		});
 		var totalBad = ubis.reduce(function(s, u) { return s + (u.bad_pebs || 0); }, 0);
 		var maxEc = ubis.reduce(function(m, u) { return Math.max(m, u.max_ec || 0); }, 0);

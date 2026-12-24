@@ -40,6 +40,10 @@ case "$1" in
                     mc="$(cat "$p/statistics/multicast" 2>/dev/null || echo 0)"
                     up="false"; [ "$op" = "up" ] || [ "$car" = "1" ] && up="true"
                     car_b="false"; [ "$car" = "1" ] && car_b="true"
+                    if [ "$up" = "false" ] || [ "$car_b" = "false" ]; then
+                        spd=0
+                        dup="unknown"
+                    fi
                     dtype="Network device"
                     [ -d "$p/bridge" ] && dtype="bridge"
 

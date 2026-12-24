@@ -23,7 +23,7 @@
 
 ---
 
-> **Quick Facts (Wiro Xiaomi v1.0.8 · 2026-12-24)**: An open-source native OpenWrt 23.05 / iStoreOS chroot integration for **64-bit ARM64 (`aarch64`) Xiaomi Wi-Fi 7 & flagship routers** with dedicated expansion storage (`/data/other` ≥ 120 MB or USB/M.2). Keeps 100% stock Xiaomi kernel, wireless drivers, PPE/NSS hardware offload, official Mesh, and MiHome Central Hub (`miot_central`), while exposing full **iStoreOS + Argon + Official iStore + Docker** on port `:8899` with a one-click **Wiro** entry in the stock MiWiFi top bar. Reversible with one-click clean uninstall.
+> **Quick Facts (Wiro Xiaomi v1.0.9 · 2026-12-24)**: An open-source native OpenWrt 23.05 / iStoreOS chroot integration for **64-bit ARM64 (`aarch64`) Xiaomi Wi-Fi 7 & flagship routers** with dedicated expansion storage (`/data/other` ≥ 120 MB or USB/M.2). Keeps 100% stock Xiaomi kernel, wireless drivers, PPE/NSS hardware offload, official Mesh, and MiHome Central Hub (`miot_central`), while exposing full **iStoreOS + Argon + Official iStore + Docker** on port `:8899` with a one-click **Wiro** entry in the stock MiWiFi top bar. Reversible with one-click clean uninstall.
 
 ## Supported Models & Safety Warning
 

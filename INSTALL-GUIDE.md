@@ -13,7 +13,7 @@
 
 ### 准备工作
 1. 一台 Windows 10 / 11（64 位）电脑，准备一根网线。
-2. 前往 [Releases 最新版](../../releases/latest) 下载 **`Wiro-Xiaomi-OneClick-v1.0.8.zip`** 并完整解压（保留包内的 `ssh` 目录）。
+2. 前往 [Releases 最新版](../../releases/latest) 下载 **`Wiro-Xiaomi-OneClick-v1.0.9.zip`** 并完整解压（保留包内的 `ssh` 目录）。
 3. 前往 [赞助会员商店](https://wzyp.cn/shop/155QK568) 获取激活密钥（格式：`WIRO-MI-XXXXXXXXXX-XXXXXXXXXX`）。
 4. 用网线将电脑连接到小米路由器的 **LAN 口**，在浏览器确认能正常打开路由器管理后台（默认 `http://192.168.31.1`），并记住**路由器后台管理密码**（注意不是 Wi-Fi 密码）。
 
@@ -96,7 +96,7 @@ tar -xzf /tmp/wiro-os-arm64.tar.gz -C /data/other/wiro-os --strip-components=1
 
 ![Wiro-xiaomi 一键救砖主界面](docs/images/rescue-ui.png)
 
-如果因为误操作导致路由器无法开机或想彻底刷回纯净官方固件，可使用 Releases 中配套的 **`Wiro-Xiaomi-Rescue-v1.0.8.zip`**：
+如果因为误操作导致路由器无法开机或想彻底刷回纯净官方固件，可使用 Releases 中配套的 **`Wiro-Xiaomi-Rescue-v1.0.9.zip`**：
 
 1. 前往 [小米路由器官网下载页](https://www.miwifi.com/miwifi_download.html) 下载对应型号的官方 `.bin` 固件包。
 2. 电脑网线直连路由器 **LAN 口**，以管理员身份运行 **`Wiro-xiaomi一键救砖.exe`**。

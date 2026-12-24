@@ -1,6 +1,7 @@
 #!/bin/sh
 # Signature: orangeyoo@50848 | Version: orangeyoo@mi
-OUI_FILE="/host/data/wiro/data/oui.txt"
+OUI_FILE="/usr/share/wiro/oui.txt"
+[ -f "$OUI_FILE" ] || OUI_FILE="/host/data/wiro/data/oui.txt"
 NAMES_FILE="/host/data/wiro/config/names.conf"
 LEASES_FILE="/host/tmp/dhcp.leases"
 HOST_UCI="/host/etc/config"
@@ -9,7 +10,11 @@ ADG_YAML="/etc/adguardhome.yaml"
 ADG_STATE="/etc/adguardhome/wiro_dns_redirect"
 
 j_esc() {
-    printf '%s' "$1" | awk 'BEGIN{RS="\0";ORS=""}{gsub(/\\/,"\\\\");gsub(/"/,"\\\"");gsub(/\r/,"");gsub(/\n/,"\\n");print}'
+    printf '%s' "$1" | awk '{
+        gsub(/\\/,"\\\\"); gsub(/"/,"\\\""); gsub(/\r/,"");
+        if (NR > 1) printf "\\n";
+        printf "%s", $0
+    }'
 }
 
 _adg_parse_ports() {
@@ -115,7 +120,7 @@ case "$1" in
                 printf '],"mtd":['
                 awk 'NR>1 { dev=$1; sub(/:$/,"",dev); name=$4; gsub(/^"|"$/,"",name); if (c++) printf ","; printf "{\"dev\":\"%s\",\"size_hex\":\"0x%s\",\"erase_hex\":\"0x%s\",\"name\":\"%s\"}", dev, $2, $3, name }' /proc/mtd 2>/dev/null
                 printf '],"mounts":['
-                df -Pk /tmp /host/data/wiro /extdisks/* /mnt/* 2>/dev/null | awk 'NR>1 { if ($6=="/" || $1 ~ /^\/dev\/mapper\// || seen[$6]++) next; if (c++) printf ","; printf "{\"fs\":\"%s\",\"total_kb\":%s,\"used_kb\":%s,\"avail_kb\":%s,\"pct\":\"%s\",\"mount\":\"%s\"}", $1, $2+0, $3+0, $4+0, $5, $6 }'
+                df -Pk / /tmp /host/data/wiro /extdisks/* /mnt/* 2>/dev/null | awk 'NR>1 { if ($1 ~ /^\/dev\/mapper\// || seen[$6]++) next; if (c++) printf ","; printf "{\"fs\":\"%s\",\"total_kb\":%s,\"used_kb\":%s,\"avail_kb\":%s,\"pct\":\"%s\",\"mount\":\"%s\"}", $1, $2+0, $3+0, $4+0, $5, $6 }'
                 printf ']}\n'
                 ;;
             led_nfc)
@@ -123,22 +128,36 @@ case "$1" in
                 for ld in /sys/class/leds/rgb /sys/class/leds/ambient_rgb; do
                     if [ -r "$ld/brightness" ]; then led_dir="$ld"; break; fi
                 done
-                b="0"
-                [ -n "$led_dir" ] && b="$(cat "$led_dir/brightness" 2>/dev/null | tr -d '\r\n' || echo 0)"
+                b="0"; trig=""
+                if [ -n "$led_dir" ]; then
+                    b="$(cat "$led_dir/brightness" 2>/dev/null | tr -d '\r\n' || echo 0)"
+                    trig="$(sed -n 's/.*\[\([^]]*\)\].*/\1/p' "$led_dir/trigger" 2>/dev/null | tr -d '\r\n')"
+                fi
                 nfc="$(uci -q -c "$HOST_UCI" get nfc.nfc.nfc_enable 2>/dev/null || echo 0)"
                 mode="custom"
-                case "$b" in 0) mode="off" ;; 4278190080) mode="blue" ;; 16711680) mode="orange" ;; 4294901760) mode="both" ;; esac
-                printf '{"brightness":"%s","mode":"%s","led_path":"%s","nfc_enable":"%s"}\n' "$b" "$mode" "${led_dir:+${led_dir}/brightness}" "$nfc"
+                if [ "$trig" = "pattern" ] && [ "$b" = "0" ]; then
+                    mode="custom"
+                elif [ "$led_dir" = "/sys/class/leds/ambient_rgb" ]; then
+                    # BE10000 ambient_rgb uses 0xRRGGBB00 encoding (xqled): blue=65280, orange=4281008128
+                    case "$b" in 0) mode="off" ;; 65280) mode="blue" ;; 4281008128) mode="orange" ;; 4281073408) mode="both" ;; esac
+                else
+                    case "$b" in 0) mode="off" ;; 4278190080) mode="blue" ;; 16711680) mode="orange" ;; 4294901760) mode="both" ;; esac
+                fi
+                printf '{"brightness":"%s","mode":"%s","trigger":"%s","led_path":"%s","nfc_enable":"%s"}\n' "$b" "$mode" "$trig" "${led_dir:+${led_dir}/brightness}" "$nfc"
                 ;;
             set_led)
                 read -r input
                 mode="$(printf '%s' "$input" | sed -n 's/.*"mode"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
-                val=""
-                case "$mode" in blue) val="4278190080" ;; orange) val="16711680" ;; both) val="4294901760" ;; off) val="0" ;; esac
                 led_dir=""
                 for ld in /sys/class/leds/rgb /sys/class/leds/ambient_rgb; do
                     if [ -w "$ld/brightness" ]; then led_dir="$ld"; break; fi
                 done
+                val=""
+                if [ "$led_dir" = "/sys/class/leds/ambient_rgb" ]; then
+                    case "$mode" in blue) val="65280" ;; orange) val="4281008128" ;; both) val="4281073408" ;; off) val="0" ;; esac
+                else
+                    case "$mode" in blue) val="4278190080" ;; orange) val="16711680" ;; both) val="4294901760" ;; off) val="0" ;; esac
+                fi
                 if [ -n "$val" ] && [ -n "$led_dir" ]; then
                     [ -w "$led_dir/trigger" ] && printf 'none' > "$led_dir/trigger" 2>/dev/null || true
                     printf '%s' "$val" > "$led_dir/brightness"
@@ -242,6 +261,10 @@ case "$1" in
                 if [ -n "$k" ] && [ -n "$v" ]; then
                     for sec in $(uci -q -c "$HOST_UCI" show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-iface$/\1/p'); do
                         [ "$(uci -q -c "$HOST_UCI" get wireless.${sec}.mode)" = "ap" ] || continue
+                        [ "$(uci -q -c "$HOST_UCI" get wireless.${sec}.disabled)" = "1" ] && continue
+                        case "$sec" in
+                            *miot*|*MIoT*|bh_*|*backhaul*|*guest*) continue ;;
+                        esac
                         uci -c "$HOST_UCI" set "wireless.${sec}.ieee80211k=${k}" 2>/dev/null || true
                         uci -c "$HOST_UCI" set "wireless.${sec}.ieee80211v=${v}" 2>/dev/null || true
                     done
