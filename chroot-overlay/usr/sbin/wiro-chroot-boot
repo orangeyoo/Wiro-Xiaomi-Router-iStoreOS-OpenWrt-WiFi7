@@ -59,24 +59,44 @@ if [ -z "$lan_ports_json" ]; then
 fi
 [ -z "$lan_ports_json" ] && lan_ports_json='"eth1", "eth2", "eth3", "eth4"'
 
+model_name="Xiaomi ${model}"
+[ -n "$hw_u" ] && [ "$hw_u" != "UNKNOWN" ] && model_name="Xiaomi ${model} (${hw_u})"
+
+if [ -n "$wan_dev" ]; then
 cat << EOF > /etc/board.json
 {
 	"model": {
 		"id": "xiaomi,${hw_l}",
-		"name": "Xiaomi ${model}${hw_u:+ (${hw_u})}"
+		"name": "${model_name}"
 	},
 	"network": {
 		"lan": {
 			"ports": [ ${lan_ports_json} ],
 			"protocol": "static"
-		}${wan_dev:+,
+		},
 		"wan": {
 			"device": "${wan_dev}",
 			"protocol": "dhcp"
-		}}
+		}
 	}
 }
 EOF
+else
+cat << EOF > /etc/board.json
+{
+	"model": {
+		"id": "xiaomi,${hw_l}",
+		"name": "${model_name}"
+	},
+	"network": {
+		"lan": {
+			"ports": [ ${lan_ports_json} ],
+			"protocol": "static"
+		}
+	}
+}
+EOF
+fi
 chmod 0644 /etc/board.json 2>/dev/null || true
 
 /sbin/ubusd -s /var/run/ubus/ubus.sock >/tmp/log/ubusd.log 2>&1 &
@@ -107,7 +127,7 @@ fi
 
 realm="Wiro-$(printf '%s' "$model" | tr -cd 'A-Za-z0-9_-')"
 [ "$realm" = "Wiro-" ] && realm="Wiro-Xiaomi"
-/usr/sbin/uhttpd -f -h /www -r "$realm" -x /cgi-bin -u /ubus -t 60 -T 30 -k 20 -A 1 -n 3 -N 100 -R -p 0.0.0.0:8899 -p [::]:8899 >/tmp/log/uhttpd.log 2>&1 &
+/usr/sbin/uhttpd -f -h /www -r "$realm" -x /cgi-bin -t 60 -T 30 -k 20 -A 1 -n 3 -N 100 -R -p 0.0.0.0:8899 -p [::]:8899 >/tmp/log/uhttpd.log 2>&1 &
 echo $! > /tmp/run/uhttpd.pid
 
 for s in /etc/rc.d/S*; do

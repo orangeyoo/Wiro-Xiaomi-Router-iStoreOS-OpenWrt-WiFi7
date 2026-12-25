@@ -270,18 +270,52 @@ local function stub_disk_status()
   return jsonc.stringify({ result = { disks = disks } })
 end
 
+local function read_cpu_temp_c()
+  local fs = require "nixio.fs"
+  local best = nil
+  local iter = fs.dir("/sys/class/thermal")
+  if iter then
+    for entry in iter do
+      if entry:match("^thermal_zone%d+$") then
+        local raw = fs.readfile("/sys/class/thermal/" .. entry .. "/temp")
+        local v = raw and tonumber((raw:gsub("%s+", "")))
+        if v and v > 0 then
+          local c
+          if v < 200 then
+            c = v
+          elseif v < 1500 then
+            c = v / 10
+          else
+            c = v / 1000
+          end
+          if c >= 5 and c <= 150 then
+            if not best or c > best then best = c end
+          end
+        end
+      end
+    end
+  end
+  return best and math.floor(best + 0.5) or 0
+end
+
 function istore_backend()
   local pre_uri = http.getenv("REQUEST_URI") or ""
   local req_method = http.getenv("REQUEST_METHOD") or "GET"
   local disk_status = (req_method == "GET") and string.find(pre_uri, "nas/disk/status", 1, true)
-  if disk_status then
+  local cpu_temp = (req_method == "GET") and string.find(pre_uri, "system/cpu/temperature", 1, true)
+  if disk_status or cpu_temp then
     if not get_session() then
       http.status(401, "Unauthorized")
       return
     end
     http.status(200, "OK")
     http.header("Content-Type", "application/json")
-    http.write(stub_disk_status())
+    if disk_status then
+      http.write(stub_disk_status())
+    else
+      local jsonc = require "luci.jsonc"
+      http.write(jsonc.stringify({ success = 0, result = { temperature = read_cpu_temp_c() } }))
+    end
     return
   end
 
@@ -385,11 +419,12 @@ function istore_backend()
   end
 
   local body_buffer = linesrc(true)
+  local patch_sys_status = (num == 200) and (req_method == "GET") and string.find(pre_uri, "system/status", 1, true)
   local filter_ports = (num == 200) and (req_method == "GET") and (
     string.find(pre_uri, "network/port/list", 1, true) or
     string.find(pre_uri, "network/interface/config", 1, true)
   )
-  if filter_ports then
+  if patch_sys_status or filter_ports then
     local chunks = {}
     local sink = ltn12.sink.table(chunks)
     if chunked == 1 then
@@ -402,6 +437,19 @@ function istore_backend()
     local raw_body = table.concat(chunks)
     local jsonc = require "luci.jsonc"
     local parsed = jsonc.parse(raw_body)
+    if patch_sys_status and type(parsed) == "table" and type(parsed.result) == "table" then
+      local cur_t = tonumber(parsed.result.cpuTemperature) or 0
+      if cur_t < 5 then
+        local real_t = read_cpu_temp_c()
+        if real_t > 0 then
+          parsed.result.cpuTemperature = real_t
+          http.write(jsonc.stringify(parsed))
+          return
+        end
+      end
+      http.write(raw_body)
+      return
+    end
     local function is_virtual_port(name)
       if type(name) ~= "string" then return false end
       return name:match("^soc%d") or name:match("^wifi%d") or name:match("^wl%d")
