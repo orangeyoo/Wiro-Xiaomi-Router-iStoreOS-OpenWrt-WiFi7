@@ -252,6 +252,14 @@ sync_ext_mounts() {
     fi
 }
 
+write_ui_status() {
+    mkdir -p "$WIRO_RUN" 2>/dev/null || true
+    local h=0 n=0
+    is_mounted "$OEM_HEADER" && h=1
+    is_mounted "$OEM_NGINX_LOC" && n=1
+    printf 'header=%s\nnginx=%s\n' "$h" "$n" > "$WIRO_RUN/ui_status" 2>/dev/null || true
+}
+
 ensure_ui_hooks() {
     if [ -f "$OEM_HEADER" ] && ! is_mounted "$OEM_HEADER"; then
         patch_header >/dev/null 2>&1 || true
@@ -259,6 +267,7 @@ ensure_ui_hooks() {
     if [ -f "$OEM_NGINX_LOC" ] && ! is_mounted "$OEM_NGINX_LOC"; then
         patch_nginx >/dev/null 2>&1 || true
     fi
+    write_ui_status
 }
 
 mount_chroot() {
@@ -401,6 +410,9 @@ start_host_bridge() {
                     wiro_upgrade)
                         if [ -f "$WIRO_RUN/upgrade.tar.gz" ]; then
                             (
+                                DEPLOY_LOCK="/tmp/.wiro_deploy.lock"
+                                date +%s > "$DEPLOY_LOCK" 2>/dev/null || true
+                                trap 'rm -f "$DEPLOY_LOCK"' EXIT INT TERM
                                 UP_LOG="$WIRO_RUN/upgrade.log"
                                 exec >"$UP_LOG" 2>&1
                                 sleep 1
@@ -421,22 +433,30 @@ start_host_bridge() {
                                 cp -a "$CHROOT_DIR/etc/tailscale" "$UP_TMP/tailscale" 2>/dev/null || true
                                 kill_chroot_procs
                                 umount_chroot
-                                # Safety gate: NEVER rm -rf CHROOT_DIR if any bind mount still remains under it!
+                                # Safety gate: NEVER touch CHROOT_DIR if any bind mount still remains under it!
                                 if grep -Fq " ${CHROOT_DIR}/" /proc/mounts 2>/dev/null; then
                                     log "ERROR: Residual mounts remain under $CHROOT_DIR, aborting upgrade to protect host!"
                                     grep -F " ${CHROOT_DIR}/" /proc/mounts 2>/dev/null || true
-                                    rm -rf "$UP_TMP" "$WIRO_RUN/upgrade.tar.gz"
+                                    rm -rf "$UP_TMP" "$WIRO_RUN/upgrade.tar.gz" "$DEPLOY_LOCK"
                                     /data/wiro/bin/wiro-ctl start
                                     exit 1
                                 fi
                                 PARENT_DIR="$(dirname "$CHROOT_DIR")"
-                                AVAIL_KB="$(df -k "$PARENT_DIR" 2>/dev/null | awk 'NR==2{print $4}')"
+                                AVAIL_KB="$(df -k "$PARENT_DIR" 2>/dev/null | awk 'NR>1{if(NF>=5) a=$4; else if(NF>=3) a=$3} END{print a}')"
                                 NEW_DIR="${CHROOT_DIR}.new"
-                                rm -rf "$NEW_DIR"
-                                # On flash partitions with < 90MB free (e.g. /data/other), free old rootfs first so tar won't hit ENOSPC
+                                OLD_DIR="${CHROOT_DIR}.old"
+                                rm -rf "$NEW_DIR" "$OLD_DIR"
+                                LOW_SPACE=0
                                 if [ -n "$AVAIL_KB" ] && [ "$AVAIL_KB" -lt 92160 ] 2>/dev/null; then
+                                    LOW_SPACE=1
                                     log "Free space ${AVAIL_KB}KB < 90MB on $PARENT_DIR; removing old rootfs before extract"
                                     rm -rf "$CHROOT_DIR"
+                                    if [ -e "$CHROOT_DIR" ]; then
+                                        log "ERROR: Could not remove $CHROOT_DIR cleanly, aborting to prevent nesting"
+                                        rm -rf "$UP_TMP" "$WIRO_RUN/upgrade.tar.gz" "$DEPLOY_LOCK"
+                                        /data/wiro/bin/wiro-ctl start
+                                        exit 1
+                                    fi
                                 fi
                                 mkdir -p "$NEW_DIR"
                                 # BusyBox tar does not support --strip-components=1; extract then move inner rootfs/
@@ -444,20 +464,31 @@ start_host_bridge() {
                                     SRC_ROOT="$NEW_DIR"
                                     [ -x "$NEW_DIR/rootfs/bin/sh" ] && SRC_ROOT="$NEW_DIR/rootfs"
                                     if [ -x "$SRC_ROOT/bin/sh" ]; then
-                                        rm -rf "$CHROOT_DIR"
-                                        mv "$SRC_ROOT" "$CHROOT_DIR"
-                                        rm -rf "$NEW_DIR"
-                                        [ -d "$UP_TMP/config" ] && cp -af "$UP_TMP/config/." "$CHROOT_DIR/etc/config/" 2>/dev/null || true
-                                        [ -f "$UP_TMP/shadow" ] && cp -af "$UP_TMP/shadow" "$CHROOT_DIR/etc/shadow" 2>/dev/null || true
-                                        [ -d "$UP_TMP/openclash" ] && cp -af "$UP_TMP/openclash" "$CHROOT_DIR/etc/" 2>/dev/null || true
-                                        [ -f "$UP_TMP/adguardhome.yaml" ] && cp -af "$UP_TMP/adguardhome.yaml" "$CHROOT_DIR/etc/adguardhome.yaml" 2>/dev/null || true
-                                        [ -d "$UP_TMP/adguardhome" ] && cp -af "$UP_TMP/adguardhome" "$CHROOT_DIR/etc/" 2>/dev/null || true
-                                        [ -d "$UP_TMP/tailscale" ] && cp -af "$UP_TMP/tailscale" "$CHROOT_DIR/etc/" 2>/dev/null || true
-                                        if [ -s "$CHROOT_DIR/usr/share/wiro/wiro-ctl" ]; then
-                                            cp -f "$CHROOT_DIR/usr/share/wiro/wiro-ctl" "$WIRO_DIR/bin/wiro-ctl" 2>/dev/null || true
-                                            chmod 755 "$WIRO_DIR/bin/wiro-ctl" 2>/dev/null || true
+                                        SWAP_OK=1
+                                        if [ "$LOW_SPACE" = "0" ] && [ -e "$CHROOT_DIR" ]; then
+                                            if ! mv "$CHROOT_DIR" "$OLD_DIR"; then
+                                                log "ERROR: Atomic rename $CHROOT_DIR -> $OLD_DIR failed, keeping existing installation"
+                                                SWAP_OK=0
+                                            fi
                                         fi
-                                        log "Wiro hot-upgrade extracted & configs restored successfully"
+                                        if [ "$SWAP_OK" = "1" ] && [ ! -e "$CHROOT_DIR" ] && mv "$SRC_ROOT" "$CHROOT_DIR"; then
+                                            rm -rf "$OLD_DIR" "$NEW_DIR"
+                                            [ -d "$UP_TMP/config" ] && cp -af "$UP_TMP/config/." "$CHROOT_DIR/etc/config/" 2>/dev/null || true
+                                            [ -f "$UP_TMP/shadow" ] && cp -af "$UP_TMP/shadow" "$CHROOT_DIR/etc/shadow" 2>/dev/null || true
+                                            [ -d "$UP_TMP/openclash" ] && cp -af "$UP_TMP/openclash" "$CHROOT_DIR/etc/" 2>/dev/null || true
+                                            [ -f "$UP_TMP/adguardhome.yaml" ] && cp -af "$UP_TMP/adguardhome.yaml" "$CHROOT_DIR/etc/adguardhome.yaml" 2>/dev/null || true
+                                            [ -d "$UP_TMP/adguardhome" ] && cp -af "$UP_TMP/adguardhome" "$CHROOT_DIR/etc/" 2>/dev/null || true
+                                            [ -d "$UP_TMP/tailscale" ] && cp -af "$UP_TMP/tailscale" "$CHROOT_DIR/etc/" 2>/dev/null || true
+                                            if [ -s "$CHROOT_DIR/usr/share/wiro/wiro-ctl" ]; then
+                                                cp -f "$CHROOT_DIR/usr/share/wiro/wiro-ctl" "$WIRO_DIR/bin/wiro-ctl" 2>/dev/null || true
+                                                chmod 755 "$WIRO_DIR/bin/wiro-ctl" 2>/dev/null || true
+                                            fi
+                                            log "Wiro hot-upgrade extracted & configs restored successfully"
+                                        else
+                                            log "ERROR: Failed to swap new rootfs into $CHROOT_DIR; rolling back"
+                                            [ ! -e "$CHROOT_DIR" ] && [ -d "$OLD_DIR" ] && mv "$OLD_DIR" "$CHROOT_DIR" 2>/dev/null || true
+                                            rm -rf "$NEW_DIR"
+                                        fi
                                     else
                                         log "ERROR: Extracted archive missing bin/sh"
                                         rm -rf "$NEW_DIR"
@@ -466,7 +497,7 @@ start_host_bridge() {
                                     log "ERROR: tar -xzf failed (check disk space on $PARENT_DIR)"
                                     rm -rf "$NEW_DIR"
                                 fi
-                                rm -rf "$UP_TMP" "$WIRO_RUN/upgrade.tar.gz"
+                                rm -rf "$UP_TMP" "$WIRO_RUN/upgrade.tar.gz" "$DEPLOY_LOCK"
                                 /data/wiro/bin/wiro-ctl start
                             ) </dev/null >/dev/null 2>&1 &
                         fi
@@ -544,6 +575,7 @@ do_start() {
     start_chroot || return 1
     patch_nginx
     patch_header
+    write_ui_status
     local lan_ip
     lan_ip="$(uci -q get network.lan.ipaddr 2>/dev/null || echo 192.168.31.1)"
     log "Wiro-OS ready! Open http://${lan_ip}:${WIRO_PORT}/ or click 'Wiro' in MiWiFi header."

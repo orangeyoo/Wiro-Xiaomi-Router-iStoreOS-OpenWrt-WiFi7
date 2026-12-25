@@ -110,22 +110,33 @@ local function run_health_checks()
 	local checks = {}
 	local mounts = read_file("/proc/mounts") or ""
 
-	-- 1. Stock MiWiFi topbar Wiro button bind mount
-	local has_header = mounts:find(" /usr/lib/lua/luci/view/web/inc/header.htm ", 1, true) ~= nil
+	-- 1 & 2. Stock MiWiFi topbar Wiro button & Nginx redirect bind mount (read from host-written /host/tmp/wiro/ui_status)
+	local ui_st = read_file("/host/tmp/wiro/ui_status", 256)
+	local has_header, has_nginx
+	if ui_st and ui_st ~= "" then
+		has_header = ui_st:match("header=(%d)") == "1"
+		has_nginx  = ui_st:match("nginx=(%d)") == "1"
+	else
+		-- Fallback when running with older wiro-ctl: host mounts are hidden from chroot /proc/mounts
+		has_header = nil
+		has_nginx  = nil
+	end
 	table.insert(checks, {
 		id = "header_bind",
 		name = "小米后台顶栏「Wiro」入口",
-		status = has_header and "ok" or "err",
-		detail = has_header and "已挂载（正常显示）" or "未挂载（可点击下方「一键修复顶栏」立即恢复）"
+		status = (has_header == true) and "ok" or ((has_header == nil) and "warn" or "err"),
+		detail = (has_header == true) and "已挂载（正常显示）"
+			or ((has_header == nil) and "需重启 Wiro 刷新宿主机状态（或点击下方「一键修复顶栏」）"
+			or "未挂载（可点击下方「一键修复顶栏」立即恢复）")
 	})
 
-	-- 2. Nginx /wiro redirect bind mount
-	local has_nginx = mounts:find(" /etc/nginx/default-locations.conf ", 1, true) ~= nil
 	table.insert(checks, {
 		id = "nginx_bind",
 		name = "小米 Nginx /wiro 跳转",
-		status = has_nginx and "ok" or "warn",
-		detail = has_nginx and "已挂载" or "未挂载（可直接通过 :8899 访问，或点击一键修复）"
+		status = (has_nginx == true) and "ok" or "warn",
+		detail = (has_nginx == true) and "已挂载"
+			or ((has_nginx == nil) and "需重启 Wiro 刷新宿主机状态（:8899 可直连）"
+			or "未挂载（可直接通过 :8899 访问，或点击一键修复）")
 	})
 
 	-- 3. Rootfs free space (check >= 90MB for hot upgrade)
