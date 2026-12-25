@@ -147,4 +147,11 @@ if [ -x /usr/bin/AdGuardHome ] && [ "$(cat /etc/adguardhome/wiro_dns_redirect 2>
         echo '{"action":"dns_on"}' | /usr/libexec/rpcd/wiro call adg_ctl >/dev/null 2>&1 || true
     ) &
 fi
+# Sync bundled wiro-ctl to host so Web UI hot-upgrades from older versions also receive latest wiro-ctl fixes
+if [ -s /usr/share/wiro/wiro-ctl ] && [ -d /host/data/wiro/bin ]; then
+    if ! cmp -s /usr/share/wiro/wiro-ctl /host/data/wiro/bin/wiro-ctl 2>/dev/null; then
+        cp -f /usr/share/wiro/wiro-ctl /host/data/wiro/bin/wiro-ctl 2>/dev/null || true
+        chmod 755 /host/data/wiro/bin/wiro-ctl 2>/dev/null || true
+    fi
+fi
 exit 0

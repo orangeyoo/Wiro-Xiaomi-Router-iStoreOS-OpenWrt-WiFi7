@@ -36,6 +36,26 @@ is_mounted() {
     grep -Fqs " $1 " /proc/mounts
 }
 
+resolve_chroot_dir() {
+    [ -x "$CHROOT_DIR/bin/sh" ] && return 0
+    for cand in /data/other/wiro-os /data/wiro/os /mnt/*/wiro-os /extdisks/*/wiro-os; do
+        if [ -x "$cand/bin/sh" ]; then
+            if [ "$cand" != "$CHROOT_DIR" ]; then
+                log "Auto-discovered Wiro chroot at $cand (was $CHROOT_DIR)"
+                CHROOT_DIR="$cand"
+                mkdir -p "$(dirname "$WIRO_CONF")" 2>/dev/null || true
+                if [ -f "$WIRO_CONF" ]; then
+                    grep -v '^CHROOT_DIR=' "$WIRO_CONF" > "${WIRO_CONF}.tmp" 2>/dev/null || true
+                    mv "${WIRO_CONF}.tmp" "$WIRO_CONF" 2>/dev/null || true
+                fi
+                printf 'CHROOT_DIR=%s\n' "$CHROOT_DIR" >> "$WIRO_CONF" 2>/dev/null || true
+            fi
+            return 0
+        fi
+    done
+    return 1
+}
+
 patch_header() {
     [ -f "$OEM_HEADER" ] || { log "WARN: $OEM_HEADER not found"; return 0; }
     mkdir -p "$WIRO_RUN"
@@ -44,6 +64,7 @@ patch_header() {
     awk -v port="$WIRO_PORT" '
     BEGIN {
         injected = 0
+        in_nav = 0
         q = sprintf("%c", 39)
         btn = "                    <!-- WIRO_MENU_START -->\n" \
               "                    <style>#nav ul{display:inline-flex;align-items:center;flex-wrap:nowrap;}#nav ul li{margin-right:34px!important;white-space:nowrap;}#nav ul li:last-child{margin-right:0!important;}#wiro-nav-btn{opacity:1!important;text-shadow:none!important;font-weight:700!important;}#wiro-nav-btn .wiro-ai-txt{display:inline-block;font-weight:700;letter-spacing:0.3px;background:linear-gradient(95deg,#e6f9ff 0%,#f6e6ff 28%,#ffb6da 58%,#ffd080 82%,#fff3b0 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;filter:drop-shadow(0 1px 2px rgba(0,36,84,0.32));transition:filter .2s ease;}#wiro-nav-btn:hover .wiro-ai-txt{filter:brightness(1.1) drop-shadow(0 0 8px rgba(255,222,173,0.5));}</style>\n" \
@@ -51,6 +72,16 @@ patch_header() {
               "                    <!-- WIRO_MENU_END -->"
     }
     /WIRO_MENU_START/,/WIRO_MENU_END/ { next }
+    /<div id="nav">/ { in_nav = 1 }
+    in_nav && /<\/div>/ { in_nav = 0 }
+    in_nav && /<\/ul>/ {
+        if (injected == 0) {
+            print btn
+            injected++
+        }
+        print $0
+        next
+    }
     {
         print $0
         if ($0 ~ /\/prosetting/ && $0 ~ /<\/li>/) {
@@ -202,6 +233,34 @@ bind_docker_sock() {
     fi
 }
 
+sync_ext_mounts() {
+    if [ -d /mnt ] && [ -d "$CHROOT_DIR/mnt" ]; then
+        for sub in /mnt/usb-* /mnt/sd* /mnt/nvme*; do
+            [ -d "$sub" ] || continue
+            is_mounted "$sub" || continue
+            mkdir -p "${CHROOT_DIR}${sub}" 2>/dev/null || true
+            is_mounted "${CHROOT_DIR}${sub}" || mount --bind "$sub" "${CHROOT_DIR}${sub}" 2>/dev/null || true
+        done
+    fi
+    if [ -d /extdisks ] && [ -d "$CHROOT_DIR/extdisks" ]; then
+        for sub in /extdisks/*; do
+            [ -d "$sub" ] || continue
+            is_mounted "$sub" || continue
+            mkdir -p "${CHROOT_DIR}${sub}" 2>/dev/null || true
+            is_mounted "${CHROOT_DIR}${sub}" || mount --bind "$sub" "${CHROOT_DIR}${sub}" 2>/dev/null || true
+        done
+    fi
+}
+
+ensure_ui_hooks() {
+    if [ -f "$OEM_HEADER" ] && ! is_mounted "$OEM_HEADER"; then
+        patch_header >/dev/null 2>&1 || true
+    fi
+    if [ -f "$OEM_NGINX_LOC" ] && ! is_mounted "$OEM_NGINX_LOC"; then
+        patch_nginx >/dev/null 2>&1 || true
+    fi
+}
+
 mount_chroot() {
     [ -x "$CHROOT_DIR/bin/sh" ] || { log "ERROR: Chroot rootfs missing at $CHROOT_DIR"; return 1; }
     mkdir -p "$CHROOT_DIR/proc" "$CHROOT_DIR/sys" "$CHROOT_DIR/dev/pts" "$CHROOT_DIR/tmp" \
@@ -229,17 +288,12 @@ mount_chroot() {
     done
     if [ -d /mnt ]; then
         is_mounted "$CHROOT_DIR/mnt" || mount --bind /mnt "$CHROOT_DIR/mnt"
-        for sub in /mnt/usb-* /mnt/sd* /mnt/nvme*; do
-            [ -d "$sub" ] || continue
-            is_mounted "$sub" || continue
-            mkdir -p "${CHROOT_DIR}${sub}" 2>/dev/null || true
-            is_mounted "${CHROOT_DIR}${sub}" || mount --bind "$sub" "${CHROOT_DIR}${sub}" 2>/dev/null || true
-        done
     fi
     if [ -d /extdisks ]; then
         mkdir -p "$CHROOT_DIR/extdisks"
         is_mounted "$CHROOT_DIR/extdisks" || mount --bind /extdisks "$CHROOT_DIR/extdisks"
     fi
+    sync_ext_mounts
     if [ -d /data/other ]; then
         mkdir -p /data/other/wiro-data "$CHROOT_DIR/data/other/wiro-data"
         is_mounted "$CHROOT_DIR/data/other/wiro-data" || mount --bind /data/other/wiro-data "$CHROOT_DIR/data/other/wiro-data"
@@ -306,7 +360,7 @@ kill_chroot_procs() {
 }
 
 umount_chroot() {
-    for sub in "$CHROOT_DIR"/mnt/usb-* "$CHROOT_DIR"/mnt/sd* "$CHROOT_DIR"/mnt/nvme*; do
+    for sub in "$CHROOT_DIR"/mnt/usb-* "$CHROOT_DIR"/mnt/sd* "$CHROOT_DIR"/mnt/nvme* "$CHROOT_DIR"/extdisks/*; do
         [ -d "$sub" ] || continue
         if is_mounted "$sub"; then
             umount "$sub" 2>/dev/null || umount -l "$sub" 2>/dev/null || true
@@ -330,6 +384,7 @@ start_host_bridge() {
     fi
     (
         REQ="$WIRO_RUN/host_cmd.req"
+        tick=0
         while true; do
             if [ -f "$REQ" ]; then
                 cmd="$(cat "$REQ" 2>/dev/null | tr -d '\r\n')"
@@ -381,6 +436,10 @@ start_host_bridge() {
                                         [ -f "$UP_TMP/adguardhome.yaml" ] && cp -af "$UP_TMP/adguardhome.yaml" "$CHROOT_DIR/etc/adguardhome.yaml" 2>/dev/null || true
                                         [ -d "$UP_TMP/adguardhome" ] && cp -af "$UP_TMP/adguardhome" "$CHROOT_DIR/etc/" 2>/dev/null || true
                                         [ -d "$UP_TMP/tailscale" ] && cp -af "$UP_TMP/tailscale" "$CHROOT_DIR/etc/" 2>/dev/null || true
+                                        if [ -s "$CHROOT_DIR/usr/share/wiro/wiro-ctl" ]; then
+                                            cp -f "$CHROOT_DIR/usr/share/wiro/wiro-ctl" "$WIRO_DIR/bin/wiro-ctl" 2>/dev/null || true
+                                            chmod 755 "$WIRO_DIR/bin/wiro-ctl" 2>/dev/null || true
+                                        fi
                                     else
                                         rm -rf "$NEW_DIR"
                                     fi
@@ -406,6 +465,12 @@ start_host_bridge() {
             elif [ -S /var/run/docker.sock ] && [ ! -s "$WIRO_RUN/docker_sock.src" ]; then
                 bind_docker_sock >/dev/null 2>&1 || true
                 rm -rf "$CHROOT_DIR/tmp/luci-indexcache"* 2>/dev/null || true
+            fi
+            tick=$((tick + 1))
+            if [ "$tick" -ge 10 ]; then
+                tick=0
+                ensure_ui_hooks
+                sync_ext_mounts
             fi
             sleep 1
         done
@@ -444,16 +509,15 @@ start_chroot() {
 
 do_start() {
     [ -f /data/etc/shadow ] && chmod 600 /data/etc/shadow 2>/dev/null || true
-    # On USB-hosted models (BE10000/BE7000), wait up to 15s for USB mount to settle on cold boot
-    case "$CHROOT_DIR" in
-        /mnt/*|/extdisks/*)
-            w_i=0
-            while [ ! -x "$CHROOT_DIR/bin/sh" ] && [ "$w_i" -lt 15 ]; do
-                sleep 1
-                w_i=$((w_i + 1))
-            done
-            ;;
-    esac
+    # Wait up to 30s on cold boot if USB/external HDD has not mounted yet, and auto-discover drifted USB paths
+    if [ ! -x "$CHROOT_DIR/bin/sh" ]; then
+        w_i=0
+        while [ "$w_i" -lt 30 ]; do
+            resolve_chroot_dir && break
+            sleep 1
+            w_i=$((w_i + 1))
+        done
+    fi
     patch_dropbear
     patch_ota
     start_host_bridge
@@ -540,9 +604,10 @@ case "${1:-status}" in
     install)    do_install ;;
     uninstall)  do_uninstall ;;
     status)     do_status ;;
-    enter)      mount_chroot && exec /usr/sbin/chroot "$CHROOT_DIR" /bin/sh -l ;;
+    patch-ui)   ensure_ui_hooks; sync_ext_mounts ;;
+    enter)      resolve_chroot_dir && mount_chroot && exec /usr/sbin/chroot "$CHROOT_DIR" /bin/sh -l ;;
     *)
-        echo "Usage: $0 {start|stop|restart|install|uninstall|status|enter}"
+        echo "Usage: $0 {start|stop|restart|install|uninstall|status|patch-ui|enter}"
         exit 1
         ;;
 esac
