@@ -360,20 +360,15 @@ kill_chroot_procs() {
 }
 
 umount_chroot() {
-    for sub in "$CHROOT_DIR"/mnt/usb-* "$CHROOT_DIR"/mnt/sd* "$CHROOT_DIR"/mnt/nvme* "$CHROOT_DIR"/extdisks/*; do
-        [ -d "$sub" ] || continue
-        if is_mounted "$sub"; then
-            umount "$sub" 2>/dev/null || umount -l "$sub" 2>/dev/null || true
-        fi
-    done
-    for m in "$CHROOT_DIR/etc/config/firewall" "$CHROOT_DIR/etc/config/dhcp" \
-             "$CHROOT_DIR/data/other/wiro-data" "$CHROOT_DIR/extdisks" "$CHROOT_DIR/mnt" "$CHROOT_DIR/usr/bin/docker" \
-             "$CHROOT_DIR/tmp/run/docker1.sock" "$CHROOT_DIR/tmp/run/docker.sock" \
-             "$CHROOT_DIR/host/data/wiro" "$CHROOT_DIR/host/tmp" "$CHROOT_DIR/host/etc/config" \
-             "$CHROOT_DIR/dev/pts" "$CHROOT_DIR/dev" "$CHROOT_DIR/sys" "$CHROOT_DIR/proc" "$CHROOT_DIR/tmp"; do
-        if is_mounted "$m"; then
+    # Dynamically unmount every mountpoint under $CHROOT_DIR in reverse (deepest-first) order
+    local pass m list
+    for pass in 1 2; do
+        list="$(awk -v pfx="${CHROOT_DIR}/" 'index($2, pfx) == 1 { print length($2) "\t" $2 }' /proc/mounts 2>/dev/null | sort -rn | cut -f2-)"
+        [ -z "$list" ] && break
+        for m in $list; do
             umount "$m" 2>/dev/null || umount -l "$m" 2>/dev/null || true
-        fi
+        done
+        sleep 1
     done
 }
 
@@ -402,7 +397,16 @@ start_host_bridge() {
                     wiro_upgrade)
                         if [ -f "$WIRO_RUN/upgrade.tar.gz" ]; then
                             (
+                                UP_LOG="$WIRO_RUN/upgrade.log"
+                                exec >"$UP_LOG" 2>&1
                                 sleep 1
+                                log "Starting Wiro hot-upgrade in $CHROOT_DIR ..."
+                                if ! tar -tzf "$WIRO_RUN/upgrade.tar.gz" rootfs/bin/sh >/dev/null 2>&1 && \
+                                   ! tar -tzf "$WIRO_RUN/upgrade.tar.gz" bin/sh >/dev/null 2>&1; then
+                                    log "ERROR: Invalid upgrade archive (missing bin/sh), aborting"
+                                    rm -f "$WIRO_RUN/upgrade.tar.gz"
+                                    exit 1
+                                fi
                                 UP_TMP="/tmp/wiro_up_cfg"
                                 rm -rf "$UP_TMP" && mkdir -p "$UP_TMP"
                                 cp -a "$CHROOT_DIR/etc/config" "$UP_TMP/config" 2>/dev/null || true
@@ -416,14 +420,23 @@ start_host_bridge() {
                                 # Safety gate: NEVER rm -rf CHROOT_DIR if any bind mount still remains under it!
                                 if grep -Fq " ${CHROOT_DIR}/" /proc/mounts 2>/dev/null; then
                                     log "ERROR: Residual mounts remain under $CHROOT_DIR, aborting upgrade to protect host!"
+                                    grep -F " ${CHROOT_DIR}/" /proc/mounts 2>/dev/null || true
                                     rm -rf "$UP_TMP" "$WIRO_RUN/upgrade.tar.gz"
-                                    /data/wiro/bin/wiro-ctl start >/dev/null 2>&1
+                                    /data/wiro/bin/wiro-ctl start
                                     exit 1
                                 fi
+                                PARENT_DIR="$(dirname "$CHROOT_DIR")"
+                                AVAIL_KB="$(df -k "$PARENT_DIR" 2>/dev/null | awk 'NR==2{print $4}')"
                                 NEW_DIR="${CHROOT_DIR}.new"
-                                rm -rf "$NEW_DIR" && mkdir -p "$NEW_DIR"
+                                rm -rf "$NEW_DIR"
+                                # On flash partitions with < 90MB free (e.g. /data/other), free old rootfs first so tar won't hit ENOSPC
+                                if [ -n "$AVAIL_KB" ] && [ "$AVAIL_KB" -lt 92160 ] 2>/dev/null; then
+                                    log "Free space ${AVAIL_KB}KB < 90MB on $PARENT_DIR; removing old rootfs before extract"
+                                    rm -rf "$CHROOT_DIR"
+                                fi
+                                mkdir -p "$NEW_DIR"
                                 # BusyBox tar does not support --strip-components=1; extract then move inner rootfs/
-                                if tar -xzf "$WIRO_RUN/upgrade.tar.gz" -C "$NEW_DIR" 2>/dev/null; then
+                                if tar -xzf "$WIRO_RUN/upgrade.tar.gz" -C "$NEW_DIR"; then
                                     SRC_ROOT="$NEW_DIR"
                                     [ -x "$NEW_DIR/rootfs/bin/sh" ] && SRC_ROOT="$NEW_DIR/rootfs"
                                     if [ -x "$SRC_ROOT/bin/sh" ]; then
@@ -440,14 +453,17 @@ start_host_bridge() {
                                             cp -f "$CHROOT_DIR/usr/share/wiro/wiro-ctl" "$WIRO_DIR/bin/wiro-ctl" 2>/dev/null || true
                                             chmod 755 "$WIRO_DIR/bin/wiro-ctl" 2>/dev/null || true
                                         fi
+                                        log "Wiro hot-upgrade extracted & configs restored successfully"
                                     else
+                                        log "ERROR: Extracted archive missing bin/sh"
                                         rm -rf "$NEW_DIR"
                                     fi
                                 else
+                                    log "ERROR: tar -xzf failed (check disk space on $PARENT_DIR)"
                                     rm -rf "$NEW_DIR"
                                 fi
                                 rm -rf "$UP_TMP" "$WIRO_RUN/upgrade.tar.gz"
-                                /data/wiro/bin/wiro-ctl start >/dev/null 2>&1
+                                /data/wiro/bin/wiro-ctl start
                             ) </dev/null >/dev/null 2>&1 &
                         fi
                         ;;
