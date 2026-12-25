@@ -167,6 +167,11 @@ function action_upgrade()
 		return json_reply(400, { ok = false, msg = "校验失败：这不是有效的 Wiro iStoreOS 底包 (wiro-os-arm64.tar.gz)" })
 	end
 
+	-- Pre-sync the new wiro-ctl to host and drop deploy lock BEFORE signaling bridge,
+	-- so the upgrade always executes the latest upgrade logic and cron boot.sh never races it.
+	os.execute("date +%s > /host/tmp/.wiro_deploy.lock 2>/dev/null")
+	os.execute("tar -xzOf " .. stage .. " rootfs/usr/share/wiro/wiro-ctl > /host/tmp/wiro/wiro-ctl.new 2>/dev/null && [ -s /host/tmp/wiro/wiro-ctl.new ] && cp -f /host/tmp/wiro/wiro-ctl.new /host/data/wiro/bin/wiro-ctl && chmod 755 /host/data/wiro/bin/wiro-ctl && rm -f /host/tmp/wiro/wiro-ctl.new || true")
+
 	local f = io.open("/host/tmp/wiro/host_cmd.req", "w")
 	if not f then
 		os.remove(stage)

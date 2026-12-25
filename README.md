@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/latest"><img src="https://img.shields.io/badge/最新版-v1.0.11-2563eb" alt="最新版"></a>
+  <a href="../../releases/latest"><img src="https://img.shields.io/badge/最新版-v1.0.22-2563eb" alt="最新版"></a>
   <a href="../../releases"><img src="https://img.shields.io/github/downloads/orangeyoo/Wiro-Xiaomi-Router-iStoreOS-OpenWrt-WiFi7/total?label=%E4%B8%8B%E8%BD%BD%E9%87%8F&color=0ea5e9" alt="下载量"></a>
   <a href="#会员群"><img src="https://img.shields.io/badge/会员群-1061612207-10b981" alt="会员群"></a>
   <img src="https://img.shields.io/badge/架构-ARM64_(aarch64)-6366f1" alt="ARM64">
@@ -26,6 +26,7 @@
 
 <p align="center">
   <a href="#支持机型与安全警告">支持机型</a> ·
+  <a href="#避坑指南非赞助会员--手动部署必读">避坑指南</a> ·
   <a href="#界面预览">界面预览</a> ·
   <a href="#核心特性">核心特性</a> ·
   <a href="#两种安装方式">安装方式</a> ·
@@ -39,7 +40,7 @@
 
 ---
 
-> **30 秒参数速览（Wiro Xiaomi · 最新版 v1.0.11 · 2026-12-25）**：**业内罕见深度适配小米原厂闭源驱动**的原生融合 **iStoreOS / OpenWrt 23.05** 扩展系统（面向小米 64 位 ARM64 大闪存 Wi-Fi 7 / 旗舰路由器）。区别于市面上仅做“旁挂壳子”、完全不对接小米闭源驱动的同类插件，Wiro Xiaomi 在不拆机、不接 TTL、不替换官方内核的前提下，**直接与小米原厂闭源 Wi-Fi 7 无线驱动、PPE/NSS 硬件加速引擎、LED/NFC 硬件控制、外置 Docker 及米家智能中枢（`miot_central`）深度打通**：既 100% 保持原厂闭源驱动的满血无线吞吐、硬件转发与官方 Mesh，又能直接在 Wiro 后台（`:8899`）控制 **802.11k/v 无线漫游、实时监控 1G/2.5G/10G 网口与流量温度、运行官方 iStore 应用商店与外接 USB/M.2 硬盘 Docker**，并在小米原厂后台顶栏无痕嵌入渐变 **「Wiro」** 快捷入口。核心系统与底层脚本完全免费开源，极客玩家可直接手动免费部署；希望省时省力、支持项目长期迭代的朋友，欢迎通过**赞助开发**使用 **Wiro-xiaomi一键刷机** 3 分钟全自动完成（含软固化、会员群答疑及抢先 2 个版本的一手固件更新）。
+> **30 秒参数速览（Wiro Xiaomi · 最新版 v1.0.22 · 2026-12-26）**：**业内罕见深度适配小米原厂闭源驱动**的原生融合 **iStoreOS / OpenWrt 23.05** 扩展系统（面向小米 64 位 ARM64 大闪存 Wi-Fi 7 / 旗舰路由器）。区别于市面上仅做“旁挂壳子”、完全不对接小米闭源驱动的同类插件，Wiro Xiaomi 在不拆机、不接 TTL、不替换官方内核的前提下，**直接与小米原厂闭源 Wi-Fi 7 无线驱动、PPE/NSS 硬件加速引擎、LED/NFC 硬件控制、外置 Docker 及米家智能中枢（`miot_central`）深度打通**：既 100% 保持原厂闭源驱动的满血无线吞吐、硬件转发与官方 Mesh，又能直接在 Wiro 后台（`:8899`）控制 **802.11k/v 无线漫游、实时监控 1G/2.5G/10G 网口与流量温度、运行官方 iStore 应用商店与外接 USB/M.2 硬盘 Docker**，并在小米原厂后台顶栏无痕嵌入渐变 **「Wiro」** 快捷入口。核心系统与底层脚本完全免费开源，极客玩家可直接手动免费部署；希望省时省力、支持项目长期迭代的朋友，欢迎通过**赞助开发**使用 **Wiro-xiaomi一键刷机** 3 分钟全自动完成（含软固化、智能分区选择/一键格式化 `ext4`、会员群答疑及抢先更新）。
 
 ---
 
@@ -125,15 +126,46 @@
 >
 > 📌 **官方固件版本兼容**：一键刷机**支持 2026 年 12 月 15 日前发布的所有官方最新固件包**（无需降级，直接原厂最新固件即可开刷）。
 
-1. 前往 [Releases 最新版](../../releases/latest) 下载 `Wiro-Xiaomi-OneClick-v1.0.11.zip` 并解压，在 [赞助会员商店](https://wzyp.cn/shop/155QK568) 支持开发并获取激活密钥。
+1. 前往 [Releases 最新版](../../releases/latest) 下载 `Wiro-Xiaomi-OneClick-v1.0.22.zip` 并解压，在 [赞助会员商店](https://wzyp.cn/shop/155QK568) 支持开发并获取激活密钥。
 2. 电脑用网线直连小米路由器 LAN 口，右键**以管理员身份运行** `Wiro-xiaomi一键刷机.exe`。
-3. 填入 **激活密钥** 和 **路由器后台管理密码**（如改过内网网段，在下方「高级设置」填入实际地址），点击 **「开始刷机」** 即可全自动完成：开启 SSH → 配置软固化 → 部署 Wiro iStoreOS → 自动验证。
+3. 填入 **激活密钥** 和 **路由器后台管理密码**（如改过内网网段，在下方「高级设置」填入实际地址），点击 **「开始刷机」** 即可全自动完成：开启 SSH → 配置软固化 → 探测并智能选择安装分区（多分区或非 `ext4` 外接盘时自动弹窗选择，支持一键格式化为 `ext4` 或仅保留 SSH）→ 部署 Wiro iStoreOS → 自动验证。
 
 > **关于软固化**：一键刷机采用**零风险双通道软固化**（不写 `bdata`、不碰底层分区），路由器正常重启后 SSH 与 Wiro 自动生效；如需完全恢复原厂，只需在路由器恢复出厂设置或使用 **Wiro-xiaomi一键救砖** 即可。
 
 ### 方式二：手动部署开源版（适合极客 / 已有 SSH 的开发者 · 免费开源）
 
-如果你已经自行开启了路由器的 SSH，可以直接下载 [Releases](../../releases/latest) 中的开源底包 `wiro1.0.11-xiaomi-arm64.tar.gz` 配合本仓库的 `payload/bin/wiro-ctl` 手动部署。详细命令与步骤请参阅 **[安装与使用完整教程 (INSTALL-GUIDE.md)](INSTALL-GUIDE.md)**。
+如果你已经自行开启了路由器的 SSH，可以直接下载 [Releases](../../releases/latest) 中的开源底包 `wiro1.0.22-xiaomi-arm64.tar.gz` 配合本仓库的 `payload/bin/wiro-ctl` 手动部署。详细命令与步骤请参阅 **[安装与使用完整教程 (INSTALL-GUIDE.md)](INSTALL-GUIDE.md)**。
+
+---
+
+## 避坑指南（非赞助会员 / 手动部署必读）
+
+> [!WARNING]
+> **以下为真实机型实测中总结的高频踩坑点，手动部署前请务必逐条核对：**
+
+1. **外接 U 盘 / 移动硬盘必须是 `ext4`（严禁 `NTFS` / `FAT32` / `exFAT`）**：
+   - 小米 Linux 5.4 内核的 `ntfs3` 驱动存在内核级 B-tree 目录删除 Bug，在含大量软链接/小文件的目录执行 `rm -rf` 会报 `Directory not empty`，直接导致后台原地热升级失败或无法重启；`FAT32` / `exFAT` 则完全不支持 Linux 文件权限与软链接，解压会直接报错。
+   - **正确做法**：如果硬盘上有多个分区，务必把 Wiro 安装在 **`ext4`** 分区（或提前用 DiskGenius / 路由器 `mkfs.ext4` 单独划出一个 `ext4` 分区；使用新版一键刷机可在弹窗里一键格式化为 `ext4`）。
+2. **小米原厂 BusyBox `tar` 不支持 `--strip-components=1`（特别是 BE10000 / RC01）**：
+   - 手动解压 `wiro1.0.22-xiaomi-arm64.tar.gz` 时，**不要**在命令行写 `tar --strip-components=1`，否则旧版 BusyBox 会原样解出多套一层 `wiro-os/rootfs/bin/sh` 导致找不到 `bin/sh`。
+   - **正确做法**：先解压到临时目录，再把里面的 `rootfs/` 整体移动改名为 `wiro-os`（`tar -xzf wiro1.0.22-xiaomi-arm64.tar.gz -C /目标盘 && mv /目标盘/rootfs /目标盘/wiro-os`）。
+3. **老版本（v1.0.5～v1.0.10）热升级到新版**：
+   - 从 `v1.0.11 / v1.0.22` 起，底包内置了宿主机 `wiro-ctl`，网页端「系统 → 备份与升级」上传新版 `.tar.gz` 会**自动同步宿主机控制器并带部署锁与原子换名**，后续升级彻底免重刷、免 SSH。
+   - 如果你当前停留在更老版本且网页热升级不生效，先通过 SSH 用本仓库最新 `payload/bin/wiro-ctl` 覆盖 `/data/wiro/bin/wiro-ctl` 并 `chmod 755` 后，再进后台点热升级即可。
+4. **插外置硬盘 / U 盘后小米顶栏「Wiro」入口消失**：
+   - `v1.0.22` 已内置 **10 秒实时自愈巡检** 与热插拔硬盘免重启自动挂载进容器；如果仍未看到顶栏按钮，可直接访问 `http://路由器IP:8899/` 进入 **「状态 → 故障诊断」** 点击 **「一键修复顶栏入口与外置盘挂载」**。
+5. **QuickStart 里的「内网测速」无法测速 / 显示 192.168.1.1 / 卡在 25%**：
+   - 该页面是上游 iStoreOS 官方 `luci-app-quickstart`（截至最新 `0.18.0-r1`）尚未完工的静态占位演示页，并非 Wiro 故障。如需实测内网速率，建议在 iStore 商店或 Docker 安装 **LibreSpeed / OpenSpeedTest / Homebox**。
+6. **第三方插件安装中断导致后台红屏（如 `cannot open .../openclash_version.lua`）**：
+   - 多发生在非 `ext4` 盘或安装 `.ipk` 中途断网导致残缺控制脚本残留。SSH 进入路由器执行以下 4 行即可 5 秒恢复后台（不丢配置）：
+     ```sh
+     /data/wiro/bin/wiro-ctl enter
+     rm -f /usr/lib/lua/luci/controller/openclash.lua
+     rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache/*
+     exit
+     ```
+7. **遇到疑难问题如何快速排错（新增「状态 → 故障诊断」）**：
+   - 进入 Wiro 后台 **「状态 → 故障诊断」** 可一键执行红绿灯体检，并选择 **本地下载脱敏报告（`.txt`）** 或 **主动上传生成 6 位排错码（24 小时自动销毁）**。该功能 **100% 用户手动触发、绝不后台静默上报**，且自动严格脱敏（不含任何密码、Wi-Fi 密钥、宽带账号、代理节点/订阅链接与公网 IP），提 Issue 时附带报告或排错码即可快速定位。
 
 ---
 
