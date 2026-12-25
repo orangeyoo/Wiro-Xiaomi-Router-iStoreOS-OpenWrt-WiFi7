@@ -394,6 +394,10 @@ start_host_bridge() {
                     nfc_off)
                         [ -x /sbin/nfc ] && /sbin/nfc disable >/dev/null 2>&1
                         ;;
+                    patch_ui)
+                        ensure_ui_hooks
+                        sync_ext_mounts
+                        ;;
                     wiro_upgrade)
                         if [ -f "$WIRO_RUN/upgrade.tar.gz" ]; then
                             (
