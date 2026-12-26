@@ -192,13 +192,7 @@
 </details>
 
 <details>
-<summary><b>4. 一键刷机失败会扣激活密钥次数吗？</b></summary>
-
-不会。只有完整走完刷机与最终验证后才会核销次数；中途取消、密码填错或网络中断都会自动退回本次额度，同一台设备重试也不重复计次。
-</details>
-
-<details>
-<summary><b>5. Wiro 登录账号密码是什么？</b></summary>
+<summary><b>4. Wiro 登录账号密码是什么？</b></summary>
 
 默认登录账号为 `root`，默认密码为 `password`（SSH 默认密码同为 `password`）。首次登录后请按页面顶部提示前往「系统 → 管理权」尽快修改密码。
 </details>
