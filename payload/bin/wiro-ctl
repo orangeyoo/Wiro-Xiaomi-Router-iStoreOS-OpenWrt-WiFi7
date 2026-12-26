@@ -294,6 +294,16 @@ mount_chroot() {
     is_mounted "$CHROOT_DIR/host/etc/config"  || mount --bind /etc/config "$CHROOT_DIR/host/etc/config"
     is_mounted "$CHROOT_DIR/host/tmp"         || mount --bind /tmp "$CHROOT_DIR/host/tmp"
     [ -d /data/wiro ] && ( is_mounted "$CHROOT_DIR/host/data/wiro" || mount --bind /data/wiro "$CHROOT_DIR/host/data/wiro" )
+    # Expose host /lib, /usr/lib, /usr/sbin read-only so chroot iptables/ip6tables match stock Xiaomi kernel xt_mark ABI (16-byte)
+    for hdir in /lib /usr/lib /usr/sbin; do
+        if [ -d "$hdir" ]; then
+            mkdir -p "${CHROOT_DIR}/host${hdir}" 2>/dev/null || true
+            if ! is_mounted "${CHROOT_DIR}/host${hdir}"; then
+                mount --bind "$hdir" "${CHROOT_DIR}/host${hdir}" 2>/dev/null || true
+                mount -o remount,ro,bind "${CHROOT_DIR}/host${hdir}" 2>/dev/null || true
+            fi
+        fi
+    done
     [ -f /tmp/dhcp.leases ] && ln -sf /host/tmp/dhcp.leases "$CHROOT_DIR/tmp/dhcp.leases" 2>/dev/null || true
 
     # Bridge host Docker socket (prefer external USB/M.2 /var/run/docker1.sock when enabled, else /var/run/docker.sock), stock Docker CLI binary, and external USB mounts
@@ -341,8 +351,11 @@ mount_chroot() {
         sed -i "s|^DISTRIB_TARGET=.*|DISTRIB_TARGET=\"${tgt}\"|" "$CHROOT_DIR/etc/openwrt_release" 2>/dev/null || true
     fi
 
-    # Sync DNS resolvers from host (with public China DNS fallback)
-    if [ -s /tmp/resolv.conf.auto ]; then
+    # Prefer host local dnsmasq (127.0.0.1) so OpenClash/AdGuardHome DNS redirection applies inside chroot too;
+    # fall back to host WAN resolvers / public DNS only if local :53 is not listening.
+    if netstat -lun 2>/dev/null | grep -Eq '127\.0\.0\.1:53[[:space:]]|0\.0\.0\.0:53[[:space:]]|:::53[[:space:]]'; then
+        printf "nameserver 127.0.0.1\n" > "$CHROOT_DIR/tmp/resolv.conf"
+    elif [ -s /tmp/resolv.conf.auto ]; then
         cp /tmp/resolv.conf.auto "$CHROOT_DIR/tmp/resolv.conf" 2>/dev/null || true
     elif [ -s /etc/resolv.conf ]; then
         cp /etc/resolv.conf "$CHROOT_DIR/tmp/resolv.conf" 2>/dev/null || true
@@ -576,6 +589,22 @@ restart() {
 EOF
     chmod +x "$INIT_SCRIPT"
     "$INIT_SCRIPT" enable 2>/dev/null || ln -sf ../init.d/wiro /etc/rc.d/S99wiro
+    # Persist auto-start across reboots even for manual deployments (since /etc is ramfs on stock Xiaomi):
+    # only register if OneClick's /data/ssh/boot.sh hook is not already configured.
+    if ! uci -q get firewall.wiro_boot >/dev/null 2>&1; then
+        mkdir -p "$WIRO_DIR/bin"
+        cat <<'BEOF' > "$WIRO_DIR/bin/wiro-autostart.sh"
+#!/bin/sh
+[ -x /data/wiro/bin/wiro-ctl ] && /data/wiro/bin/wiro-ctl start >/dev/null 2>&1 &
+exit 0
+BEOF
+        chmod 755 "$WIRO_DIR/bin/wiro-autostart.sh"
+        uci -q set firewall.wiro_boot=include
+        uci -q set firewall.wiro_boot.type='script'
+        uci -q set firewall.wiro_boot.path='/data/wiro/bin/wiro-autostart.sh'
+        uci -q set firewall.wiro_boot.enabled='1'
+        uci -q commit firewall 2>/dev/null || true
+    fi
     do_start
 }
 

@@ -1,0 +1,22 @@
+#!/bin/sh
+# Signature: orangeyoo@50848 | Version: orangeyoo@mi
+# Wiro Xiaomi Host-ABI iptables/ip6tables transparent wrapper.
+# Stock Xiaomi kernels use a custom 16-byte xt_mark target ABI whereas OpenWrt 23.05 iptables 1.8.8 sends 8 bytes.
+# Delegating to the read-only bind-mounted stock Xiaomi xtables-multi guarantees 100% kernel ABI match across all models.
+
+APP="$(basename "$0")"
+if [ -x /host/lib/ld-musl-aarch64.so.1 ]; then
+    HOST_XT=""
+    for cand in /host/usr/sbin/xtables-multi /host/usr/sbin/xtables-legacy-multi; do
+        if [ -x "$cand" ]; then
+            HOST_XT="$cand"
+            break
+        fi
+    done
+    if [ -n "$HOST_XT" ]; then
+        XTABLES_LIBDIR=/host/usr/lib/iptables \
+            exec /host/lib/ld-musl-aarch64.so.1 --library-path /host/lib:/host/usr/lib "$HOST_XT" "$APP" "$@"
+    fi
+fi
+
+exec /usr/sbin/xtables-legacy-multi "$APP" "$@"

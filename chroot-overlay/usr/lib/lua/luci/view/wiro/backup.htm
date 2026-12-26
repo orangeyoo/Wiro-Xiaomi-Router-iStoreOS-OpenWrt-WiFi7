@@ -45,7 +45,7 @@
 
 	<div class="wiro-bk-card">
 		<h3>2. Wiro 底包原地热升级</h3>
-		<div class="wiro-bk-desc">上传新版 <code>wiro-os-arm64.tar.gz</code> 离线底包。升级时自动保留 <code>/etc/config</code> 用户配置与登录密码，不动小米原厂系统，约 15~25 秒自动重启 Wiro 服务。</div>
+		<div class="wiro-bk-desc">上传新版 <code>wiro-os-arm64.tar.gz</code> 离线底包。升级时自动保留 <code>/etc/config</code> 用户配置、登录密码及插件配置（如 OpenClash / AdGuard Home / Tailscale 配置），不动小米原厂系统，约 15~25 秒自动重启 Wiro 服务。<br/><span style="color:#b45309;">提示：原地热升级会替换系统底包并自动同步最新 <code>wiro-ctl</code>，您手动安装的第三方插件程序本身（如 OpenClash）升级后需在 iStore 或「软件包」中重新点击安装一次，原有配置与订阅不会丢失。</span></div>
 		<div class="wiro-bk-row">
 			<input type="file" id="wiro-upgrade-file" accept=".tar.gz,.tgz" />
 			<button type="button" class="btn cbi-button cbi-button-apply" id="wiro-upgrade-btn">上传底包并热升级</button>

@@ -89,6 +89,8 @@ procd_open_instance() {
     _WIRO_CMD=""
     _WIRO_ENV=""
     _WIRO_PIDFILE=""
+    _WIRO_USER=""
+    _WIRO_GROUP=""
 }
 
 procd_set_param() {
@@ -108,6 +110,12 @@ procd_set_param() {
             ;;
         pidfile)
             _WIRO_PIDFILE="$1"
+            ;;
+        user)
+            _WIRO_USER="$1"
+            ;;
+        group)
+            _WIRO_GROUP="$1"
             ;;
     esac
 }
@@ -134,7 +142,18 @@ procd_close_instance() {
     local inst="${_WIRO_INST:-main}"
     local logf="$PROCD_LOG_DIR/procd_${svc}.log"
     local pidf="$PROCD_RUN_DIR/procd_${svc}_${inst}.pid"
-    if [ -n "$_WIRO_ENV" ]; then
+    local cred=""
+    if [ -n "$_WIRO_USER" ] || [ -n "$_WIRO_GROUP" ]; then
+        cred="${_WIRO_USER:-0}${_WIRO_GROUP:+:${_WIRO_GROUP}}"
+    fi
+    if [ -n "$cred" ] && [ -x /sbin/start-stop-daemon ]; then
+        local qcred="$(_wiro_procd_sq "$cred")"
+        if [ -n "$_WIRO_ENV" ]; then
+            ( eval "exec /sbin/start-stop-daemon -S -c ${qcred} -x /usr/bin/env --${_WIRO_ENV}${_WIRO_CMD}" ) >> "$logf" 2>&1 </dev/null &
+        else
+            ( eval "exec /sbin/start-stop-daemon -S -c ${qcred} -x /usr/bin/env --${_WIRO_CMD}" ) >> "$logf" 2>&1 </dev/null &
+        fi
+    elif [ -n "$_WIRO_ENV" ]; then
         ( eval "exec env${_WIRO_ENV}${_WIRO_CMD}" ) >> "$logf" 2>&1 </dev/null &
     else
         ( eval "exec${_WIRO_CMD}" ) >> "$logf" 2>&1 </dev/null &

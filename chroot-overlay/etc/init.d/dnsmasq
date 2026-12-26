@@ -1,0 +1,8 @@
+#!/bin/sh
+# Signature: orangeyoo@50848 | Version: orangeyoo@mi
+# Host-managed dnsmasq shim: return exit 1 on 'enabled' so proxy plugins (e.g. OpenClash)
+# do not falsely believe chroot has its own dnsmasq and instead use firewall-redirect DNS mode.
+case "${1:-}" in
+    enabled) exit 1 ;;
+    *)       exit 0 ;;
+esac
