@@ -14,7 +14,7 @@
 ### 准备工作
 1. 一台 Windows 10 / 11（64 位）电脑，准备一根网线。
 2. 前往 [Releases 最新版](../../releases/latest) 下载 **`Wiro-Xiaomi-OneClick-v1.0.10.zip`** 并完整解压（保留包内的 `ssh` 目录）。
-3. 前往 [赞助会员商店](https://wzyp.cn/shop/155QK568) 获取激活密钥（格式：`WIRO-MI-XXXXXXXXXX-XXXXXXXXXX`）。
+3. 前往 [赞助会员商店](https://loopedu.com/card/) 获取激活密钥（格式：`WIRO-MI-XXXXXXXXXX-XXXXXXXXXX`）。
 4. 用网线将电脑连接到小米路由器的 **LAN 口**，在浏览器确认能正常打开路由器管理后台（默认 `http://192.168.31.1`），并记住**路由器后台管理密码**（注意不是 Wi-Fi 密码）。
 
 ### 操作步骤

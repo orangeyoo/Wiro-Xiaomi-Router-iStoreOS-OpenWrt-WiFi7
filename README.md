@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://wzyp.cn/shop/155QK568"><img src="https://img.shields.io/badge/赞助会员-获取一键刷机密钥-ff5a5f?style=for-the-badge" alt="赞助会员获取刷机密钥"></a>
+  <a href="https://loopedu.com/card/"><img src="https://img.shields.io/badge/赞助会员-获取一键刷机密钥-ff5a5f?style=for-the-badge" alt="赞助会员获取刷机密钥"></a>
   <a href="../../releases/latest"><img src="https://img.shields.io/badge/下载最新版本-一键刷机_%2F_救砖_%2F_开源底包-2563eb?style=for-the-badge" alt="下载最新版本"></a>
 </p>
 
@@ -126,7 +126,7 @@
 >
 > 📌 **官方固件版本兼容**：一键刷机**支持 2026 年 12 月 15 日前发布的所有官方最新固件包**（无需降级，直接原厂最新固件即可开刷）。
 
-1. 前往 [Releases 最新版](../../releases/latest) 下载 `Wiro-Xiaomi-OneClick-v1.0.22.zip` 并解压，在 [赞助会员商店](https://wzyp.cn/shop/155QK568) 支持开发并获取激活密钥。
+1. 前往 [Releases 最新版](../../releases/latest) 下载 `Wiro-Xiaomi-OneClick-v1.0.22.zip` 并解压，在 [赞助会员商店](https://loopedu.com/card/) 支持开发并获取激活密钥。
 2. 电脑用网线直连小米路由器 LAN 口，右键**以管理员身份运行** `Wiro-xiaomi一键刷机.exe`。
 3. 填入 **激活密钥** 和 **路由器后台管理密码**（如改过内网网段，在下方「高级设置」填入实际地址），点击 **「开始刷机」** 即可全自动完成：开启 SSH → 配置软固化 → 探测并智能选择安装分区（多分区或非 `ext4` 外接盘时自动弹窗选择，支持一键格式化为 `ext4` 或仅保留 SSH）→ 部署 Wiro iStoreOS → 自动验证。
 
@@ -232,7 +232,7 @@
 
 ## 会员群
 
-作者 **Orangeyoo** · QQ **50848** · 会员群 **1061612207**（[赞助会员获取密钥](https://wzyp.cn/shop/155QK568)后可加入获取技术支持）
+作者 **Orangeyoo** · QQ **50848** · 会员群 **1061612207**（[赞助会员获取密钥](https://loopedu.com/card/)后可加入获取技术支持）
 
 本项目为非官方社区开源项目，与小米科技（Xiaomi / MiWiFi）无关。刷机与系统改造存在风险，请严格核对机型后再操作，因操作不当造成的设备损坏由使用者自行承担。
 
