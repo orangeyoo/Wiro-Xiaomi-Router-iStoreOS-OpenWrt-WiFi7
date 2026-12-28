@@ -406,6 +406,12 @@ umount_chroot() {
     done
 }
 
+ensure_host_cron() {
+    if ! pidof crond >/dev/null 2>&1; then
+        /etc/init.d/cron start >/dev/null 2>&1 || /usr/sbin/crond -c /etc/crontabs -b >/dev/null 2>&1 || true
+    fi
+}
+
 start_host_bridge() {
     mkdir -p "$WIRO_RUN"
     if [ -f "$WIRO_RUN/bridge.pid" ] && kill -0 "$(cat "$WIRO_RUN/bridge.pid" 2>/dev/null)" 2>/dev/null; then
@@ -457,6 +463,7 @@ start_host_bridge() {
             tick=$((tick + 1))
             if [ "$tick" -ge 10 ]; then
                 tick=0
+                ensure_host_cron
                 ensure_ui_hooks
                 sync_ext_mounts
             fi
@@ -508,6 +515,7 @@ do_start() {
     fi
     patch_dropbear
     patch_ota
+    ensure_host_cron
     start_host_bridge
     start_chroot || return 1
     patch_nginx
