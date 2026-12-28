@@ -14,7 +14,9 @@ if [ -x /host/lib/ld-musl-aarch64.so.1 ]; then
         fi
     done
     if [ -n "$HOST_XT" ]; then
-        XTABLES_LIBDIR=/host/usr/lib/iptables \
+        XT_DIR="/host/usr/lib/iptables"
+        [ -f /host/tmp/wiro/xtables/libxt_TPROXY.so ] && XT_DIR="/host/tmp/wiro/xtables"
+        XTABLES_LIBDIR="$XT_DIR" \
             exec /host/lib/ld-musl-aarch64.so.1 --library-path /host/lib:/host/usr/lib "$HOST_XT" "$APP" "$@"
     fi
 fi

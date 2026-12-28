@@ -473,6 +473,66 @@ start_host_bridge() {
     echo $! > "$WIRO_RUN/bridge.pid"
 }
 
+load_tproxy_kmods() {
+    local hw rom krel kdir xdir m changed so
+    hw="$(uci -q -c /usr/share/xiaoqiang get xiaoqiang_version.version.HARDWARE 2>/dev/null | tr 'a-z' 'A-Z' || true)"
+    rom="$(uci -q -c /usr/share/xiaoqiang get xiaoqiang_version.version.ROM 2>/dev/null || true)"
+    krel="$(uname -r 2>/dev/null || true)"
+
+    kdir=""
+    xdir=""
+    # Strict triple-gate for built-in Linux 6.6.47 TPROXY kmods (credit: @fantasy8080/rp09-tproxy).
+    # Verified forensically against stock OEM firmware images:
+    #   - RP09 1.0.36 (6.6.47): on-device verified
+    #   - RP09 1.0.44 (6.6.47): 14.74MB vmlinux .text/IKCONFIG/xtables-multi 100% bit-for-bit identical to 1.0.36
+    #   - RP04 1.1.7  (6.6.47): identical 6.6.47 GCC 13.3 + 0 net/skb IKCONFIG diffs + sk_buff(232B) & xtables-multi verified
+    # NEVER load across unverified ROM/kernel versions (stock kernels lack CONFIG_MODVERSIONS).
+    case "${hw}:${rom}:${krel}" in
+        RP09:1.0.36:6.6.47|RP09:1.0.44:6.6.47|RP04:1.1.7:6.6.47)
+            if [ -f "$CHROOT_DIR/usr/share/wiro/tproxy/rp09-1.0.36/kmods/xt_TPROXY.ko" ]; then
+                kdir="$CHROOT_DIR/usr/share/wiro/tproxy/rp09-1.0.36/kmods"
+                xdir="$CHROOT_DIR/usr/share/wiro/tproxy/rp09-1.0.36/xtables"
+            fi
+            ;;
+    esac
+
+    # Also honor user-supplied /data/rp09_tproxy if present (e.g. custom-built for another firmware version)
+    if [ -z "$kdir" ] && [ -f /data/rp09_tproxy/kmods/xt_TPROXY.ko ]; then
+        kdir="/data/rp09_tproxy/kmods"
+        [ -d /data/rp09_tproxy/xtables ] && xdir="/data/rp09_tproxy/xtables"
+    fi
+
+    if [ -n "$kdir" ]; then
+        changed=0
+        for m in nf_socket_ipv4 nf_socket_ipv6 nf_tproxy_ipv4 nf_tproxy_ipv6 xt_socket xt_TPROXY; do
+            grep -qs "^${m} " /proc/modules && continue
+            if [ -f "$kdir/${m}.ko" ]; then
+                if insmod "$kdir/${m}.ko" >/dev/null 2>&1; then
+                    changed=1
+                else
+                    log "WARN: failed to insmod $kdir/${m}.ko"
+                    break
+                fi
+            fi
+        done
+        [ "$changed" = "1" ] && log "Loaded TPROXY kernel modules from $kdir ($hw / $rom / $krel)"
+    fi
+
+    # Prepare merged XTABLES_LIBDIR at /tmp/wiro/xtables (visible as /host/tmp/wiro/xtables in chroot)
+    # whenever xt_TPROXY is active in the kernel and matching libxt_TPROXY.so is available.
+    if grep -qs '^xt_TPROXY ' /proc/modules && [ -n "$xdir" ] && [ -f "$xdir/libxt_TPROXY.so" ]; then
+        mkdir -p "$WIRO_RUN/xtables"
+        for so in /usr/lib/iptables/*.so; do
+            [ -e "$so" ] || continue
+            ln -sf "/host${so}" "$WIRO_RUN/xtables/$(basename "$so")" 2>/dev/null || true
+        done
+        cp -f "$xdir/libxt_TPROXY.so" "$WIRO_RUN/xtables/libxt_TPROXY.so" 2>/dev/null || true
+        [ -f "$xdir/libxt_socket.so" ] && cp -f "$xdir/libxt_socket.so" "$WIRO_RUN/xtables/libxt_socket.so" 2>/dev/null || true
+    else
+        rm -rf "$WIRO_RUN/xtables" 2>/dev/null || true
+    fi
+}
+
 start_chroot() {
     stop_legacy_uhttpd
     # Guard against 1970 clock (prevents Go/Mihomo xhttp init panic when offline)
@@ -483,6 +543,7 @@ start_chroot() {
     [ -c /dev/net/tun ] || insmod tun 2>/dev/null || true
 
     mount_chroot || return 1
+    load_tproxy_kmods
 
     # Check if already running
     if [ -f "$CHROOT_DIR/tmp/run/uhttpd.pid" ] && kill -0 "$(cat "$CHROOT_DIR/tmp/run/uhttpd.pid" 2>/dev/null)" 2>/dev/null; then

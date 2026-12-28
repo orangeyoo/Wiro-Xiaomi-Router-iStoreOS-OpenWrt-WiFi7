@@ -14,6 +14,7 @@
 - [iStoreOS / linkease](https://github.com/linkease/istore) — 官方 iStore 应用商店与生态组件
 - [luci-theme-argon](https://github.com/jerrykuku/luci-theme-argon) — Argon LuCI 主题
 - [IEEE OUI Registry](https://standards-oui.ieee.org/) — 网卡 MAC 厂商前缀数据
+- [@fantasy8080/rp09-tproxy](https://github.com/fantasy8080/rp09-tproxy)（GPL-2.0）— 小米 BE7200 Pro (`RP09` / 固件 `1.0.36` / 内核 `6.6.47`) `xt_TPROXY` / `xt_socket` 内核模块与 `iptables 1.6.2` 扩展插件
 
 ## 免责声明
 

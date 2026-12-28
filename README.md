@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/latest"><img src="https://img.shields.io/badge/最新版-v1.1-2563eb" alt="最新版"></a>
+  <a href="../../releases/latest"><img src="https://img.shields.io/badge/最新版-v1.1.1-2563eb" alt="最新版"></a>
   <a href="../../releases"><img src="https://img.shields.io/github/downloads/orangeyoo/Wiro-Xiaomi-Router-iStoreOS-OpenWrt-WiFi7/total?label=%E4%B8%8B%E8%BD%BD%E9%87%8F&color=0ea5e9" alt="下载量"></a>
   <a href="#会员群"><img src="https://img.shields.io/badge/会员群-1061612207-10b981" alt="会员群"></a>
   <img src="https://img.shields.io/badge/架构-ARM64_(aarch64)-6366f1" alt="ARM64">
@@ -40,7 +40,7 @@
 
 ---
 
-> **30 秒参数速览（Wiro Xiaomi · 最新版 v1.1 · 2026-12-28）**：**业内罕见深度适配小米原厂闭源驱动**的原生融合 **iStoreOS / OpenWrt 23.05** 扩展系统（面向小米 64 位 ARM64 大闪存 Wi-Fi 7 / 旗舰路由器）。区别于市面上仅做“旁挂壳子”、完全不对接小米闭源驱动的同类插件，Wiro Xiaomi 在不拆机、不接 TTL、不替换官方内核的前提下，**直接与小米原厂闭源 Wi-Fi 7 无线驱动、PPE/NSS 硬件加速引擎、LED/NFC 硬件控制、外置 Docker 及米家智能中枢（`miot_central`）深度打通**：既 100% 保持原厂闭源驱动的满血无线吞吐、硬件转发与官方 Mesh，又能直接在 Wiro 后台（`:8899`）控制 **802.11k/v 无线漫游、实时监控 1G/2.5G/10G 网口与流量温度、运行官方 iStore 应用商店与外接 USB/M.2 硬盘 Docker**，并在小米原厂后台顶栏无痕嵌入渐变 **「Wiro」** 快捷入口。核心系统与底层脚本完全免费开源，极客玩家可直接手动免费部署；希望省时省力、支持项目长期迭代的朋友，欢迎通过**赞助开发**使用 **Wiro-xiaomi一键刷机** 3 分钟全自动完成（含软固化、智能分区选择/一键格式化 `ext4`、会员群答疑及抢先更新）。
+> **30 秒参数速览（Wiro Xiaomi · 最新版 v1.1.1 · 2026-12-28）**：**业内罕见深度适配小米原厂闭源驱动**的原生融合 **iStoreOS / OpenWrt 23.05** 扩展系统（面向小米 64 位 ARM64 大闪存 Wi-Fi 7 / 旗舰路由器）。区别于市面上仅做“旁挂壳子”、完全不对接小米闭源驱动的同类插件，Wiro Xiaomi 在不拆机、不接 TTL、不替换官方内核的前提下，**直接与小米原厂闭源 Wi-Fi 7 无线驱动、PPE/NSS 硬件加速引擎、LED/NFC 硬件控制、外置 Docker 及米家智能中枢（`miot_central`）深度打通**：既 100% 保持原厂闭源驱动的满血无线吞吐、硬件转发与官方 Mesh，又能直接在 Wiro 后台（`:8899`）控制 **802.11k/v 无线漫游、实时监控 1G/2.5G/10G 网口与流量温度、运行官方 iStore 应用商店与外接 USB/M.2 硬盘 Docker**，并在小米原厂后台顶栏无痕嵌入渐变 **「Wiro」** 快捷入口。核心系统与底层脚本完全免费开源，极客玩家可直接手动免费部署；希望省时省力、支持项目长期迭代的朋友，欢迎通过**赞助开发**使用 **Wiro-xiaomi一键刷机** 3 分钟全自动完成（含软固化、智能分区选择/一键格式化 `ext4`、会员群答疑及抢先更新）。
 
 ---
 
@@ -126,7 +126,7 @@
 >
 > 📌 **官方固件版本兼容**：一键刷机**支持 2026 年 12 月 15 日前发布的所有官方最新固件包**（无需降级，直接原厂最新固件即可开刷）。
 
-1. 前往 [Releases 最新版](../../releases/latest) 下载 `Wiro-Xiaomi-OneClick-v1.1.zip` 并解压，在 [赞助会员商店](https://loopedu.com/card/) 支持开发并获取激活密钥。
+1. 前往 [Releases 最新版](../../releases/latest) 下载 `Wiro-Xiaomi-OneClick-v1.1.1.zip` 并解压，在 [赞助会员商店](https://loopedu.com/card/) 支持开发并获取激活密钥。
 2. 电脑用网线直连小米路由器 LAN 口，右键**以管理员身份运行** `Wiro-xiaomi一键刷机.exe`。
 3. 填入 **激活密钥** 和 **路由器后台管理密码**（如改过内网网段，在下方「高级设置」填入实际地址），点击 **「开始刷机」** 即可全自动完成：开启 SSH → 配置软固化 → 探测并智能选择安装分区（多分区或非 `ext4` 外接盘时自动弹窗选择，支持一键格式化为 `ext4` 或仅保留 SSH）→ 部署 Wiro iStoreOS → 自动验证。
 
@@ -134,7 +134,7 @@
 
 ### 方式二：手动部署开源版（适合极客 / 已有 SSH 的开发者 · 免费开源）
 
-如果你已经自行开启了路由器的 SSH，可以直接下载 [Releases](../../releases/latest) 中的开源底包 `wiro1.1-xiaomi-arm64.tar.gz` 配合本仓库的 `payload/bin/wiro-ctl` 手动部署。详细命令与步骤请参阅 **[安装与使用完整教程 (INSTALL-GUIDE.md)](INSTALL-GUIDE.md)**。
+如果你已经自行开启了路由器的 SSH，可以直接下载 [Releases](../../releases/latest) 中的开源底包 `wiro1.1.1-xiaomi-arm64.tar.gz` 配合本仓库的 `payload/bin/wiro-ctl` 手动部署。详细命令与步骤请参阅 **[安装与使用完整教程 (INSTALL-GUIDE.md)](INSTALL-GUIDE.md)**。
 
 ---
 
@@ -147,8 +147,8 @@
    - 小米 Linux 5.4 内核的 `ntfs3` 驱动存在内核级 B-tree 目录删除 Bug，在含大量软链接/小文件的目录执行 `rm -rf` 会报 `Directory not empty`，直接导致后台原地热升级失败或无法重启；`FAT32` / `exFAT` 则完全不支持 Linux 文件权限与软链接，解压会直接报错。
    - **正确做法**：如果硬盘上有多个分区，务必把 Wiro 安装在 **`ext4`** 分区（或提前用 DiskGenius / 路由器 `mkfs.ext4` 单独划出一个 `ext4` 分区；使用新版一键刷机可在弹窗里一键格式化为 `ext4`）。
 2. **小米原厂 BusyBox `tar` 不支持 `--strip-components=1`（特别是 BE10000 / RC01）**：
-   - 手动解压 `wiro1.1-xiaomi-arm64.tar.gz` 时，**不要**在命令行写 `tar --strip-components=1`，否则旧版 BusyBox 会原样解出多套一层 `wiro-os/rootfs/bin/sh` 导致找不到 `bin/sh`。
-   - **正确做法**：先解压到临时目录，再把里面的 `rootfs/` 整体移动改名为 `wiro-os`（`tar -xzf wiro1.1-xiaomi-arm64.tar.gz -C /目标盘 && mv /目标盘/rootfs /目标盘/wiro-os`）。
+   - 手动解压 `wiro1.1.1-xiaomi-arm64.tar.gz` 时，**不要**在命令行写 `tar --strip-components=1`，否则旧版 BusyBox 会原样解出多套一层 `wiro-os/rootfs/bin/sh` 导致找不到 `bin/sh`。
+   - **正确做法**：先解压到临时目录，再把里面的 `rootfs/` 整体移动改名为 `wiro-os`（`tar -xzf wiro1.1.1-xiaomi-arm64.tar.gz -C /目标盘 && mv /目标盘/rootfs /目标盘/wiro-os`）。
 3. **老版本（v1.0.5～v1.0.10）热升级到新版**：
    - 从 `v1.0.11 / v1.0.22` 起，底包内置了宿主机 `wiro-ctl`，网页端「系统 → 备份与升级」上传新版 `.tar.gz` 会**自动同步宿主机控制器并带部署锁与原子换名**，后续升级彻底免重刷、免 SSH。
    - 如果你当前停留在更老版本且网页热升级不生效，先通过 SSH 用本仓库最新 `payload/bin/wiro-ctl` 覆盖 `/data/wiro/bin/wiro-ctl` 并 `chmod 755` 后，再进后台点热升级即可。
