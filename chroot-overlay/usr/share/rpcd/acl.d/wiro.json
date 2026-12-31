@@ -3,7 +3,7 @@
 		"description": "Wiro Xiaomi hardware bridge",
 		"read": {
 			"ubus": {
-				"wiro": [ "thermal", "flash", "led_nfc", "clients", "wifi", "iptables", "adg_status" ],
+				"wiro": [ "thermal", "flash", "led_nfc", "clients", "wifi", "iptables", "adg_status", "privacy" ],
 				"network.interface": [ "dump" ],
 				"network.device": [ "status" ],
 				"network.wireless": [ "status" ]
@@ -11,7 +11,7 @@
 		},
 		"write": {
 			"ubus": {
-				"wiro": [ "set_led", "set_nfc", "rename_client", "set_roaming", "adg_ctl" ]
+				"wiro": [ "set_led", "set_nfc", "rename_client", "set_roaming", "adg_ctl", "set_privacy" ]
 			}
 		}
 	}

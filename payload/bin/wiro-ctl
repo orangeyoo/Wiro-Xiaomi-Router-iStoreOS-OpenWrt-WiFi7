@@ -22,6 +22,8 @@ OEM_HEADER="/usr/lib/lua/luci/view/web/inc/header.htm"
 OEM_NGINX_LOC="/etc/nginx/default-locations.conf"
 OEM_DROPBEAR="/etc/init.d/dropbear"
 OEM_OTAPRED="/usr/sbin/otapredownload"
+PRIVACY_CONF="$WIRO_DIR/config/privacy.conf"
+OEM_PRIVACY_BINS="/usr/sbin/doStatPoints /usr/sbin/sp_upload /usr/sbin/sp_check.sh /usr/sbin/logupload.lua /usr/sbin/syslog_upload.lua /usr/sbin/log_collection.sh /usr/sbin/milog.sh /usr/sbin/update_vas_conf.lua /usr/sbin/vasinfo_fw.sh"
 TMP_HEADER="$WIRO_RUN/header.htm"
 TMP_NGINX_LOC="$WIRO_RUN/default-locations.conf"
 TMP_DROPBEAR="$WIRO_RUN/dropbear.init"
@@ -205,6 +207,48 @@ unpatch_ota() {
     if is_mounted "$OEM_OTAPRED"; then
         umount "$OEM_OTAPRED" 2>/dev/null || umount -l "$OEM_OTAPRED" 2>/dev/null || true
         log "Restored stock $OEM_OTAPRED"
+    fi
+}
+
+privacy_enabled() {
+    local v="1"
+    [ -f "$PRIVACY_CONF" ] && v="$(tr -d ' \t\r\n' < "$PRIVACY_CONF" 2>/dev/null || echo 1)"
+    [ "$v" != "0" ]
+}
+
+patch_privacy() {
+    local b cnt=0
+    mkdir -p "$WIRO_RUN"
+    printf '#!/bin/sh\nexit 0\n' > "$WIRO_RUN/noop.sh"
+    chmod +x "$WIRO_RUN/noop.sh"
+    for b in $OEM_PRIVACY_BINS; do
+        [ -e "$b" ] || continue
+        if ! is_mounted "$b"; then
+            mount --bind "$WIRO_RUN/noop.sh" "$b" 2>/dev/null || true
+        fi
+        is_mounted "$b" && cnt=$((cnt + 1))
+    done
+    printf 'enabled=1\ncount=%s\n' "$cnt" > "$WIRO_RUN/privacy_status" 2>/dev/null || true
+    log "Privacy guard enabled ($cnt items guarded, reversible)"
+}
+
+unpatch_privacy() {
+    local b
+    for b in $OEM_PRIVACY_BINS; do
+        if is_mounted "$b"; then
+            umount "$b" 2>/dev/null || umount -l "$b" 2>/dev/null || true
+        fi
+    done
+    mkdir -p "$WIRO_RUN" 2>/dev/null || true
+    printf 'enabled=0\ncount=0\n' > "$WIRO_RUN/privacy_status" 2>/dev/null || true
+    log "Privacy guard disabled (stock state restored)"
+}
+
+sync_privacy() {
+    if privacy_enabled; then
+        patch_privacy
+    else
+        unpatch_privacy
     fi
 }
 
@@ -438,6 +482,9 @@ start_host_bridge() {
                         ensure_ui_hooks
                         sync_ext_mounts
                         ;;
+                    privacy_sync)
+                        sync_privacy >/dev/null 2>&1 || true
+                        ;;
                     wiro_upgrade)
                         if [ -f "$WIRO_RUN/upgrade.tar.gz" ]; then
                             # Always delegate to the on-disk wiro-ctl in a detached session (setsid if available)
@@ -580,6 +627,7 @@ do_start() {
     fi
     patch_dropbear
     patch_ota
+    sync_privacy
     ensure_host_cron
     start_host_bridge
     start_chroot || return 1
@@ -597,6 +645,7 @@ do_stop() {
     iptables -t nat -X WIRO_ADG_DNS 2>/dev/null || true
     unpatch_header
     unpatch_nginx
+    unpatch_privacy
     unpatch_ota
     unpatch_dropbear
     stop_legacy_uhttpd

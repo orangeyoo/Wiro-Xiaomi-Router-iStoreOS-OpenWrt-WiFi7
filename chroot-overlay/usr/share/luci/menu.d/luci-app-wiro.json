@@ -21,6 +21,17 @@
 			"acl": [ "wiro-hardware" ]
 		}
 	},
+	"admin/system/wiro_privacy": {
+		"title": "隐私防护",
+		"order": 17,
+		"action": {
+			"type": "view",
+			"path": "wiro/privacy"
+		},
+		"depends": {
+			"acl": [ "wiro-hardware" ]
+		}
+	},
 	"admin/services/adguardhome": {
 		"title": "AdGuard Home",
 		"order": 12,

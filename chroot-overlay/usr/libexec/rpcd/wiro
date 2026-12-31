@@ -73,7 +73,7 @@ _adg_apply_dns_redirect() {
 
 case "$1" in
     list)
-        printf '{"thermal":{},"flash":{},"led_nfc":{},"set_led":{"mode":"str"},"set_nfc":{"enable":"str"},"clients":{},"rename_client":{"mac":"str","name":"str"},"wifi":{},"set_roaming":{"k":"str","v":"str"},"iptables":{},"adg_status":{},"adg_ctl":{"action":"str"}}\n'
+        printf '{"thermal":{},"flash":{},"led_nfc":{},"set_led":{"mode":"str"},"set_nfc":{"enable":"str"},"clients":{},"rename_client":{"mac":"str","name":"str"},"wifi":{},"set_roaming":{"k":"str","v":"str"},"iptables":{},"adg_status":{},"adg_ctl":{"action":"str"},"privacy":{},"set_privacy":{"enable":"str"}}\n'
         ;;
     call)
         case "$2" in
@@ -361,6 +361,27 @@ case "$1" in
                         printf '{"ok":false,"msg":"未知操作"}\n'
                         ;;
                 esac
+                ;;
+            privacy)
+                p_en="1"
+                [ -f /host/data/wiro/config/privacy.conf ] && p_en="$(tr -d ' \t\r\n' < /host/data/wiro/config/privacy.conf 2>/dev/null || echo 1)"
+                [ "$p_en" != "0" ] && p_b="true" || p_b="false"
+                p_cnt="$(sed -n 's/^count=//p' /host/tmp/wiro/privacy_status 2>/dev/null | tr -d ' \t\r\n')"
+                case "$p_cnt" in ''|*[!0-9]*) p_cnt=0 ;; esac
+                printf '{"enabled":%s,"active_count":%s}\n' "$p_b" "$p_cnt"
+                ;;
+            set_privacy)
+                read -r input
+                p_en="$(printf '%s' "$input" | sed -n 's/.*"enable"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
+                [ "$p_en" = "0" ] || p_en="1"
+                mkdir -p /host/data/wiro/config /host/tmp/wiro 2>/dev/null || true
+                printf '%s\n' "$p_en" > /host/data/wiro/config/privacy.conf
+                printf 'privacy_sync\n' > /host/tmp/wiro/host_cmd.req
+                sleep 1
+                p_cnt="$(sed -n 's/^count=//p' /host/tmp/wiro/privacy_status 2>/dev/null | tr -d ' \t\r\n')"
+                case "$p_cnt" in ''|*[!0-9]*) p_cnt=0 ;; esac
+                [ "$p_en" = "1" ] && p_b="true" || p_b="false"
+                printf '{"ok":true,"enabled":%s,"active_count":%s}\n' "$p_b" "$p_cnt"
                 ;;
         esac
         ;;
